@@ -18,6 +18,12 @@
   "Free calculators"
  ],
  [
+  "Grout calculator",
+  "/grout-calculator/",
+  "How much grout you need in kg, and in 2.5 kg and 5 kg bags.",
+  "Free calculators"
+ ],
+ [
   "Tiler day rate calculator",
   "/tiling-day-rate-calculator/",
   "The day, hourly and per m² rate that covers your income, costs and time off.",
@@ -27,6 +33,12 @@
   "Tiling labour calculator",
   "/tiling-labour-cost-calculator/",
   "Price walls, floors and extras, and check the job against your day rate.",
+  "Free calculators"
+ ],
+ [
+  "CIS calculator",
+  "/cis-calculator/",
+  "Your CIS deduction, what you'll be paid, and reverse charge VAT.",
   "Free calculators"
  ]
 ]
