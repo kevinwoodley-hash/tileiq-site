@@ -345,7 +345,7 @@ mat_guide = prose("""        <h2 id="how-to-calculate">How to work out how many 
         <h2 id="grout">How much grout you need</h2>
         <p>Grout depends on the tile size, its thickness and the joint width. The calculator uses the formula most grout manufacturers publish, with all sizes in mm:</p>
         <p><strong>(tile length + tile width) ÷ (tile length × tile width) × joint width × tile thickness × 1.6 = kg per m²</strong></p>
-        <p>For 600 × 600 mm tiles, 9 mm thick with 3 mm joints, that's 1200 ÷ 360,000 × 3 × 9 × 1.6 = 0.144 kg per m². The same joint on 100 × 100 mm tiles uses 0.864 kg per m², six times as much. The calculator adds 10% for waste. Always check the coverage on the bag of the grout you're using.</p>
+        <p>For 600 × 600 mm tiles, 9 mm thick with 3 mm joints, that's 1200 ÷ 360,000 × 3 × 9 × 1.6 = 0.144 kg per m². The same joint on 100 × 100 mm tiles uses 0.864 kg per m², six times as much. The calculator adds 10% for waste. Always check the coverage on the bag of the grout you're using. Only need the grout? The <a href="/grout-calculator/">grout calculator</a> works it out on its own, with a table of grout per m² for common tile sizes.</p>
 
         <h2 id="more-calculators">Pricing the job as well?</h2>
         <p>Once you know the materials, the <a href="/tiling-labour-cost-calculator/">tiling labour calculator</a> prices the labour for walls, floors and extras like tanking and levelling. Tilers can do all of it in the <a href="/app/demo" data-cta-kind="demo">TileIQ online app</a>, which works out materials for every wall and floor on a job and puts them into the quote.</p>""")
@@ -650,6 +650,229 @@ wall_sections = wall_guide + section("01", "WALL GUIDES", "Quoting bathroom and 
     """<article><h3>Floor too?</h3><p>Work out tiles, adhesive and grout for the floor from the room size.</p><a href="/floor-tiling-calculator/">Floor tile calculator →</a></article>
           <article><h3>Leica Disto™ integration</h3><p>Connect a compatible Leica Disto by Bluetooth for fast, accurate measurements.</p><a href="/leica-disto-tiling/">See how it works →</a></article>""")
 
+# ── Grout calculator (SEO Phase 3) ───────────────────────────────────────────
+# Same formula as the grout part of the tile calculator, so the two pages always agree.
+grout_calc = "\n".join([
+    group("Area and tiles"),
+    row("gr-area", "Area to grout (m²)", "10", "0.1"),
+    row("gr-tile-l", "Tile length (mm)", "600"),
+    row("gr-tile-w", "Tile width (mm)", "300"),
+    row("gr-thick", "Tile thickness (mm)", "9", "0.5"),
+    group("Joints"),
+    row("gr-joint", "Joint width (mm)", "3", "0.5"),
+    row("gr-waste", "Extra for waste (%)", "10"),
+    '          <div class="calc-results">',
+    res("gr-res-per-m2", "Grout per m²"),
+    res("gr-res-kg", "Grout you need", True),
+    res("gr-res-small", "In 2.5 kg bags"),
+    res("gr-res-large", "In 5 kg bags"),
+    '            <p class="calc-working" id="gr-res-working" aria-live="polite"></p>',
+    '          </div>',
+    '          <p class="calc-note">Planning estimate for cement-based grout, using the standard formula (L+W)/(L×W) × joint width × tile thickness × 1.6. Epoxy and other grouts have a different density: check the coverage on the bag or data sheet for the grout you are using.</p>',
+])
+grout_script = """
+  const up = x => Math.ceil(x - 1e-9);
+  const n = (x, d) => (+x.toFixed(d)).toLocaleString('en-GB');
+  function calc() {
+    const area = num('gr-area'), L = num('gr-tile-l'), W = num('gr-tile-w'), thick = num('gr-thick');
+    const joint = num('gr-joint'), waste = num('gr-waste');
+    const perM2 = L > 0 && W > 0 ? ((L + W) / (L * W)) * joint * thick * 1.6 : 0;
+    const kg = area * perM2 * (1 + waste / 100);
+    const ok = kg > 0;
+    $('gr-res-per-m2').textContent = perM2 > 0 ? n(perM2, 3) + ' kg' : '–';
+    $('gr-res-kg').textContent = ok ? kg.toFixed(1) + ' kg' : '–';
+    $('gr-res-small').textContent = ok ? up(kg / 2.5) + ' × 2.5 kg' : '–';
+    $('gr-res-large').textContent = ok ? up(kg / 5) + ' × 5 kg' : '–';
+    const work = [];
+    if (perM2 > 0) work.push('(' + n(L, 0) + ' + ' + n(W, 0) + ') ÷ (' + n(L, 0) + ' × ' + n(W, 0) + ') × ' + n(joint, 1) + ' mm × ' + n(thick, 1) + ' mm × 1.6 = ' + n(perM2, 3) + ' kg per m²');
+    if (ok) work.push(n(perM2, 3) + ' kg × ' + n(area, 2) + ' m² + ' + n(waste, 1) + '% = ' + kg.toFixed(1) + ' kg');
+    $('gr-res-working').textContent = work.join('\\n');
+  }"""
+
+grout_guide = prose("""        <h2 id="how-much-grout">How much grout do I need?</h2>
+        <p>It depends on four things: the length and width of the tile, how thick it is, and how wide the joints are. Small tiles have far more joint per m² than big ones, so they use far more grout. The calculator above uses the formula most grout manufacturers publish, with all sizes in mm:</p>
+        <p><strong>(tile length + tile width) ÷ (tile length × tile width) × joint width × tile thickness × 1.6 = kg of grout per m²</strong></p>
+        <p>The 1.6 is the density of a typical cement-based grout. Multiply the answer by the area you're tiling, add about 10% for mixing and cleaning off, and round up to whole bags.</p>
+
+        <h2 id="worked-example">Worked example: 10 m² of 600 × 300 mm tiles</h2>
+        <p>Bathroom walls of 10 m² in 600 × 300 mm ceramic, 9 mm thick, with 3 mm joints. These are the calculator's starting values, so you can check every line.</p>
+        """ + table(["Step", "Working", "Result"], [
+            ["Grout per m²", "(600 + 300) ÷ (600 × 300) × 3 × 9 × 1.6", "0.216 kg per m²"],
+            ["Grout for the area", "0.216 kg × 10 m²", "2.16 kg"],
+            ["Add 10% for waste", "2.16 kg × 1.10", "2.4 kg"],
+            ["Bags", "2.4 kg ÷ 2.5 kg, rounded up", "1 × 2.5 kg bag"],
+        ]) + """
+        <p>Change the joint to 5 mm on the same tiles and you need 4.0 kg: two 2.5 kg bags, or one 5 kg bag.</p>
+
+        <h2 id="grout-per-m2">Grout per m² for common tile sizes</h2>
+        <p>Typical cement-based grout, before adding anything for waste:</p>
+        """ + table(["Tile size and thickness", "Joint", "Grout per m²", "m² per 2.5 kg bag", "m² per 5 kg bag"], [
+            ["100 × 100 mm, 6 mm (mosaic)", "2 mm", "0.384 kg", "about 6 m²", "about 12 m²"],
+            ["150 × 150 mm, 8 mm", "3 mm", "0.512 kg", "about 4.5 m²", "about 9 m²"],
+            ["300 × 300 mm, 8 mm", "3 mm", "0.256 kg", "about 9 m²", "about 18 m²"],
+            ["600 × 300 mm, 9 mm", "3 mm", "0.216 kg", "about 10.5 m²", "about 21 m²"],
+            ["600 × 600 mm, 9 mm", "3 mm", "0.144 kg", "about 16 m²", "about 32 m²"],
+            ["1200 × 600 mm, 10 mm", "3 mm", "0.120 kg", "about 19 m²", "about 38 m²"],
+        ]) + """
+        <p>The bag coverage allows 10% for waste. Mosaic sheets vary a lot, so check the coverage the grout manufacturer gives for mosaics.</p>
+
+        <h2 id="joint-width">How joint width changes the amount</h2>
+        <p>Grout goes up in step with the joint. Double the joint width and you double the grout, so going from 2 mm to 4 mm joints doubles what you need. Thicker tiles do the same: a 20 mm outdoor porcelain paver needs more than twice the grout of a 9 mm tile with the same joint.</p>
+        <p>Rectified porcelain is usually laid with 2–3 mm joints. Natural stone, handmade and rustic tiles often need 5 mm or more, and outdoor paving can need 5–10 mm. Follow the tile manufacturer's minimum joint for the tile you're fixing.</p>
+
+        <h2 id="bag-sizes">2.5 kg or 5 kg bags?</h2>
+        <p>Most cement-based grouts come in 2.5 kg, 5 kg and sometimes 10 kg bags. The calculator shows both 2.5 kg and 5 kg so you can see which works out better. For a splashback or a small floor, a 2.5 kg bag is usually enough. For a full bathroom, one 5 kg bag is often cheaper than two 2.5 kg bags. Buy all the grout for one job in the same colour batch, as shades can vary between batches.</p>
+
+        <h2 id="more-calculators">Working out tiles and adhesive too?</h2>
+        <p>The <a href="/tiling-material-calculator/">tile calculator</a> works out tiles, boxes, adhesive and grout together from the same measurements, and gets the same grout answer as this page. For adhesive on its own, see <a href="/guides/tile-adhesive-coverage/">how much tile adhesive you need per m²</a>. Tilers can do all of it in the <a href="/app/demo" data-cta-kind="demo">TileIQ online app</a>, which works out materials for every wall and floor on a job and puts them into the quote.</p>""")
+
+grout_faqs = [
+    ("How much grout do I need per m²?",
+     "For 600 × 300 mm tiles 9 mm thick with 3 mm joints, about 0.22 kg per m². For 600 × 600 mm tiles it's about 0.14 kg per m², and for small 150 × 150 mm tiles about 0.5 kg per m². Smaller tiles, wider joints and thicker tiles all need more."),
+    ("How much grout do I need for 10m² of tiles?",
+     "For 600 × 300 mm tiles with 3 mm joints, about 2.4 kg including 10% for waste, which is one 2.5 kg bag. For 300 × 300 mm tiles with 3 mm joints it's about 2.8 kg, so two 2.5 kg bags or one 5 kg bag."),
+    ("How many m² does a 5kg bag of grout cover?",
+     "It depends on the tile and joint. With 3 mm joints, a 5 kg bag covers about 21 m² of 600 × 300 mm tiles, about 32 m² of 600 × 600 mm tiles, but only about 9 m² of 150 × 150 mm tiles. Check the coverage table on the bag for the grout you're using."),
+    ("Does joint width affect how much grout I need?",
+     "Yes, directly. Double the joint width and you double the grout. A 5 mm joint uses about two thirds more grout than a 3 mm joint on the same tiles."),
+    ("Is the calculation the same for wall and floor tiles?",
+     "Yes. The amount depends on the tile size, tile thickness and joint width, not on whether it's a wall or a floor. Floor tiles are often bigger but thicker, so work them out separately from the walls."),
+]
+
+grout_sections = grout_guide + \
+    section("01", "DOING THIS ON A REAL JOB", "Want TileIQ to do this on every job?",
+    "On a real job, TileIQ works out tiles, adhesive, grout, sealant and tanking for every wall and floor from the measurements you take, and puts them straight into the quote.",
+    """<article><h3>Tiles and adhesive too</h3><p>Work out tiles, boxes, adhesive and grout together from one set of measurements.</p><a href="/tiling-material-calculator/">Tile calculator →</a></article>
+          <article><h3>Adhesive coverage</h3><p>Adhesive per m² by tile type and trowel size, with worked examples.</p><a href="/guides/tile-adhesive-coverage/">Read the adhesive guide →</a></article>
+          <article><h3>Leica Disto™ integration</h3><p>Connect a compatible Leica Disto by Bluetooth for fast, accurate measurements.</p><a href="/leica-disto-tiling/">See how it works →</a></article>""")
+
+# ── CIS calculator (SEO Phase 3) ─────────────────────────────────────────────
+# Rules checked against GOV.UK on 1 Dec 2026: CIS is deducted at 20% (registered), 30% (not registered
+# or not verified) or 0% (gross payment status) from the payment less VAT and the direct cost of
+# materials; any markup on materials is not a direct cost. The VAT domestic reverse charge applies to
+# the whole invoice, materials included, when the customer is VAT and CIS registered and hasn't
+# told the supplier in writing that it's an end user or intermediary supplier.
+cis_calc = "\n".join([
+    group("Your invoice"),
+    row("cis-labour", "Labour (£, before VAT)", "1200", "0.01"),
+    row("cis-materials", "Materials you paid for (£, before VAT)", "300", "0.01"),
+    row("cis-markup", "Markup on materials, if you add one (£)", "0", "0.01"),
+    group("Your status"),
+    '''          <div class="calc-row"><label for="cis-rate">CIS status</label><select id="cis-rate"><option value="20" selected>Registered for CIS (20%)</option><option value="30">Not registered (30%)</option><option value="0">Gross payment status (0%)</option></select></div>''',
+    '''          <div class="calc-row"><label for="cis-vat">VAT</label><select id="cis-vat"><option value="none" selected>Not VAT registered</option><option value="normal">VAT registered: charge VAT (20%)</option><option value="rc">VAT registered: reverse charge</option></select></div>''',
+    '          <div class="calc-results">',
+    res("cis-res-invoice", "Invoice before VAT"),
+    res("cis-res-vat", "VAT"),
+    res("cis-res-base", "Amount CIS is taken from"),
+    res("cis-res-deduction", "CIS deduction"),
+    res("cis-res-paid", "You get paid", True),
+    '            <p class="calc-working" id="cis-res-working" aria-live="polite"></p>',
+    '          </div>',
+    '          <p class="calc-vat" id="cis-rc-note" hidden>Reverse charge: put the VAT on the invoice but don\'t add it to the total. The contractor pays it to HMRC, and the invoice must say the reverse charge applies, for example "Reverse charge: customer to pay the VAT to HMRC".</p>',
+    '          <p class="calc-note">A guide, not tax advice. If you\'re not VAT registered, enter materials at what you paid including VAT. The contractor can ask for receipts for materials and estimate the cost if there are none. Rates are the CIS rates published by HMRC; VAT is at the 20% standard rate. Check anything you\'re unsure about with HMRC or an accountant.</p>',
+])
+cis_script = """
+  const money = n => '£' + n.toLocaleString('en-GB', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  function calc() {
+    const labour = num('cis-labour'), materials = num('cis-materials'), markup = num('cis-markup');
+    const rate = parseFloat($('cis-rate').value) || 0, vatMode = $('cis-vat').value;
+    const invoice = labour + materials + markup;
+    const base = labour + markup;            // the direct cost of materials is the only part CIS isn't taken from
+    const deduction = Math.round(base * rate) / 100;
+    const vat = vatMode === 'none' ? 0 : Math.round(invoice * 20) / 100;
+    const charged = vatMode === 'normal' ? vat : 0;   // under the reverse charge the contractor pays the VAT to HMRC
+    const paid = invoice + charged - deduction;
+    $('cis-res-invoice').textContent = money(invoice);
+    $('cis-res-vat').textContent = vatMode === 'none' ? 'not VAT registered' : vatMode === 'rc' ? money(vat) + ' reverse charge' : money(vat) + ' added';
+    $('cis-res-base').textContent = money(base);
+    $('cis-res-deduction').textContent = rate ? money(deduction) + ' (' + rate + '%)' : '£0.00 (gross payment status)';
+    $('cis-res-paid').textContent = money(paid);
+    $('cis-rc-note').hidden = vatMode !== 'rc';
+    const work = [];
+    work.push(money(labour) + ' labour + ' + money(materials) + ' materials' + (markup ? ' + ' + money(markup) + ' markup' : '') + ' = ' + money(invoice));
+    work.push('CIS is taken from ' + money(base) + (markup ? ' (labour + markup)' : ' (labour)') + ', not the ' + money(materials) + ' materials');
+    if (rate) work.push(money(base) + ' × ' + rate + '% = ' + money(deduction) + ', paid to HMRC by the contractor');
+    if (vatMode === 'normal') work.push(money(invoice) + ' × 20% VAT = ' + money(vat) + ', added to the invoice');
+    if (vatMode === 'rc') work.push(money(invoice) + ' × 20% VAT = ' + money(vat) + ', paid to HMRC by the contractor under the reverse charge');
+    work.push(money(invoice) + (charged ? ' + ' + money(charged) + ' VAT' : '') + ' − ' + money(deduction) + ' CIS = ' + money(paid) + ' paid to you');
+    $('cis-res-working').textContent = work.join('\\n');
+  }"""
+
+cis_guide = prose("""        <h2 id="how-cis-works">How a CIS deduction is worked out</h2>
+        <p>When you work for a building contractor as a self-employed subcontractor, the Construction Industry Scheme (CIS) means the contractor takes tax off your payment and pays it to HMRC for you. It's taken from your labour, never from VAT or what you paid for materials.</p>
+        <ol>
+          <li><strong>Start with the invoice total before VAT.</strong> VAT is never part of the CIS calculation.</li>
+          <li><strong>Take off the direct cost of materials.</strong> That's what you actually paid for the materials on the job, plus plant you hired for it and consumables used up on it. The contractor can ask for receipts.</li>
+          <li><strong>Apply your CIS rate to what's left</strong>: 20% if you're registered, 30% if you're not, or nothing if you have gross payment status.</li>
+          <li><strong>You're paid the invoice less the deduction</strong>, plus VAT if you charge it normally. The contractor pays the deduction to HMRC and gives you a monthly statement of what they took.</li>
+        </ol>
+        """ + table(["Your CIS status", "Deduction"], [
+            ["Registered for CIS, and the contractor has verified you", "20%"],
+            ["Not registered, or the contractor can't verify you", "30%"],
+            ["Gross payment status", "0% (no deduction)"],
+        ]) + """
+
+        <h2 id="worked-example">Worked example: a tiler who isn't VAT registered</h2>
+        <p>You tile a show-home bathroom for a developer. Labour is £1,200 and you bought £300 of adhesive, grout and trims for the job. You're registered for CIS and not registered for VAT. These are the calculator's starting values.</p>
+        """ + table(["Step", "Working", "Result"], [
+            ["Invoice total", "£1,200 labour + £300 materials", "£1,500.00"],
+            ["Amount CIS is taken from", "£1,500 − £300 materials", "£1,200.00"],
+            ["CIS deduction", "£1,200 × 20%", "£240.00"],
+            ["You get paid", "£1,500 − £240", "£1,260.00"],
+        ]) + """
+        <p>If you weren't registered for CIS, the deduction would be £360 at 30%, and you'd be paid £1,140.</p>
+
+        <h2 id="reverse-charge-example">Worked example: VAT registered, with the reverse charge</h2>
+        <p>The same kind of job for a main contractor that's VAT and CIS registered: labour £2,000 and materials £500. You're VAT registered and registered for CIS.</p>
+        """ + table(["Step", "Working", "Result"], [
+            ["Invoice before VAT", "£2,000 labour + £500 materials", "£2,500.00"],
+            ["VAT under the reverse charge", "£2,500 × 20%, shown on the invoice but not charged", "£500.00 (contractor pays HMRC)"],
+            ["CIS deduction", "£2,000 × 20%", "£400.00"],
+            ["You get paid", "£2,500 − £400", "£2,100.00"],
+        ]) + """
+        <p>If the reverse charge didn't apply, you'd add the £500 VAT to the invoice and be paid £2,600. Either way, the CIS deduction is the same: VAT never changes it.</p>
+
+        <h2 id="materials-markup">Materials and markup</h2>
+        <p>Only the direct cost of materials is left out of the deduction. If you add a markup to materials on a CIS invoice, the markup counts as part of your pay, so CIS is taken from it. Put any markup in the calculator to see the difference. If you're not VAT registered, the direct cost is what you paid including VAT; if you are, it's the cost before VAT.</p>
+        <p>Materials the contractor supplies, or pays you back for separately, aren't your direct cost, so you can't take them off before the deduction.</p>
+
+        <h2 id="reverse-charge">Does the VAT reverse charge apply to me?</h2>
+        <p>The VAT domestic reverse charge for building and construction services only matters if you're VAT registered. It applies when all of these are true:</p>
+        <ul>
+          <li>Your customer is VAT registered in the UK.</li>
+          <li>The work comes under CIS, and your customer is CIS registered.</li>
+          <li>The work is standard-rated or reduced-rated for VAT.</li>
+          <li>Your customer hasn't told you in writing that they're an end user or an intermediary supplier.</li>
+        </ul>
+        <p>In practice: tiling for a main contractor who's VAT and CIS registered usually means the reverse charge. Tiling for a homeowner never does, so charge VAT as normal. A developer or landlord who is the end user, and tells you so in writing, also gets normal VAT.</p>
+        <p>When it applies, it covers the whole invoice, materials included. You still show the VAT amount on the invoice, but you don't add it to the total, and the invoice must say the reverse charge applies. HMRC accepts wording such as "Reverse charge: customer to pay the VAT to HMRC" or "Reverse charge: VAT Act 1994 Section 55A applies". There's an exception for jobs where reverse-charge work is 5% or less of the contract value, which you and the customer agree at the start: see HMRC's <a href="https://www.gov.uk/guidance/vat-reverse-charge-technical-guide" rel="noopener">reverse charge technical guide</a>.</p>
+
+        <h2 id="getting-it-back">Getting your CIS deductions back</h2>
+        <p>CIS deductions aren't an extra tax. They're paid in advance towards your Income Tax and National Insurance. As a sole trader, you put the total deducted in the year on your Self Assessment tax return, and it's taken off your bill. If more was deducted than you owe, HMRC repays the difference.</p>
+        <p>Keep every monthly payment and deduction statement the contractor sends you, and keep receipts for materials, so the figures on your return match theirs. For the full rules, see HMRC's guide <a href="https://www.gov.uk/what-you-must-do-as-a-cis-subcontractor" rel="noopener">what you must do as a CIS subcontractor</a>.</p>""")
+
+cis_faqs = [
+    ("How do I calculate my CIS deduction?",
+     "Take the invoice total before VAT, subtract what you paid for materials on the job, and multiply what's left by your CIS rate: 20% if you're registered, 30% if you're not. For £1,200 of labour and £300 of materials, the deduction is £1,200 × 20% = £240, and you're paid £1,260."),
+    ("Is CIS deducted from materials?",
+     "No, not from the direct cost of materials: what you actually paid for them. Any markup you add to materials is treated as part of your pay, so CIS is deducted from the markup."),
+    ("Is CIS deducted from VAT?",
+     "No. VAT is left out of the CIS calculation. If you're VAT registered, the deduction is worked out on the amount before VAT."),
+    ("What's the CIS rate if I'm not registered?",
+     "30%. Registering for CIS with HMRC brings it down to the standard 20%, and subcontractors who meet HMRC's tests can apply for gross payment status, which means no deduction at all."),
+    ("Does the reverse charge apply to tilers?",
+     "Only if you're VAT registered, and only when you work for a customer that's VAT and CIS registered, such as a main contractor, who hasn't told you in writing it's the end user. Work for homeowners never uses the reverse charge."),
+    ("How do I get my CIS deductions back?",
+     "Put the total deducted in the tax year on your Self Assessment return. It's taken off your Income Tax and National Insurance bill, and HMRC repays you if too much was deducted."),
+]
+
+cis_sections = cis_guide + \
+    section("01", "CIS JOBS IN TILEIQ", "Want TileIQ to handle CIS on every job?",
+    "Mark a job as CIS and TileIQ sets out the invoice for the contractor: the CIS deduction, your UTR, and the reverse charge line when it applies. You can record what you've been paid and keep track of deductions as the money comes in.",
+    """<article><h3>CIS invoices</h3><p>Turn a finished job into an invoice, including CIS invoices, and connect Xero, QuickBooks or FreeAgent.</p><a href="/invoice-app-for-tilers/">Invoice app for tilers →</a></article>
+          <article><h3>Price the job first</h3><p>Turn your rates into a labour price for walls, floors and extras.</p><a href="/tiling-labour-cost-calculator/">Labour calculator →</a></article>
+          <article><h3>Set your day rate</h3><p>The day, hourly and per m² rate that covers your income, costs and time off.</p><a href="/tiling-day-rate-calculator/">Day rate calculator →</a></article>""")
+
 MAT_FEATURES = ["Tile area to buy, with wastage for straight, diagonal and herringbone layouts",
                 "Number of tiles and boxes", "Tile adhesive in kg and bags", "Grout in kg and bags"]
 MAT_PAGE_FEATURES = MAT_FEATURES + ["Optional materials cost from your own prices", "Shows the working for every result"]
@@ -684,6 +907,18 @@ pages = [
      "Enter the width of the walls and the height you're tiling to, take off doors and windows, and get the wall tiles, boxes, adhesive and grout you need. Free, with no sign-up.",
      wall_calc, wall_sections, wall_script,
      dict(app_name="TileIQ wall tile calculator", features=["Wall area from width and tiled height", "Doors, windows and extra areas"] + MAT_FEATURES, faqs=wall_faqs)),
+    ("grout-calculator", "Grout Calculator UK – How Much Grout Do I Need? | TileIQ",
+     "Free grout calculator: enter the area, tile size, tile thickness and joint width to work out how much grout you need in kg, and in 2.5 kg and 5 kg bags.",
+     "Grout calculator", "FREE GROUT CALCULATOR", "Grout Calculator – How Much Grout Do I Need?",
+     "Enter the area you're tiling, the tile size and thickness, and the joint width. You get the grout you need in kg, and how many 2.5 kg or 5 kg bags to buy. Free, with no sign-up.",
+     grout_calc, grout_sections, grout_script,
+     dict(app_name="TileIQ grout calculator", features=["Grout per m² from tile size, thickness and joint width", "Total grout in kg with waste", "Number of 2.5 kg and 5 kg bags", "Shows the working"], faqs=grout_faqs)),
+    ("cis-calculator", "CIS Calculator UK: Work Out Your CIS Deduction | TileIQ",
+     "Free CIS calculator for subcontractors: work out your CIS deduction at 20%, 30% or gross, what you'll be paid, and VAT under the domestic reverse charge.",
+     "CIS calculator", "FREE CIS CALCULATOR", "CIS calculator: work out your CIS deduction",
+     "For tilers and other subcontractors working for a building contractor. Enter your labour and materials to see the CIS deduction, what you'll actually be paid, and how VAT works if the reverse charge applies. Free, with no sign-up.",
+     cis_calc, cis_sections, cis_script,
+     dict(app_name="TileIQ CIS calculator", features=["CIS deduction at 20%, 30% or gross payment status", "Materials and markup handled separately", "Normal VAT or the domestic reverse charge", "Shows the working"], faqs=cis_faqs)),
 ]
 for slug, title, desc, crumb, kicker, h1, intro, calc_html, sections, script, extra in pages:
     os.makedirs(os.path.join(ROOT, slug), exist_ok=True)

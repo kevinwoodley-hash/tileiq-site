@@ -308,3 +308,100 @@ test.describe("Tile adhesive calculator (adhesive coverage guide)", () => {
     }
   });
 });
+
+// SEO Phase 3: grout calculator. Same formula as the tile calculator, so the two must agree.
+test.describe("Grout calculator", () => {
+  test.beforeEach(async ({ page }) => { await page.goto("/grout-calculator/"); });
+
+  test("matches the worked example for 10 m² of 600 × 300 mm tiles", async ({ page }) => {
+    await expect(page.locator("#gr-res-per-m2")).toHaveText("0.216 kg");
+    await expect(page.locator("#gr-res-kg")).toHaveText("2.4 kg");          // 0.216 × 10 × 1.1 = 2.376
+    await expect(page.locator("#gr-res-small")).toHaveText("1 × 2.5 kg");
+    await expect(page.locator("#gr-res-large")).toHaveText("1 × 5 kg");
+    await expect(page.locator("#gr-res-working")).toContainText("0.216 kg per m²");
+  });
+
+  test("a 5 mm joint needs 4.0 kg, as the guide says", async ({ page }) => {
+    await fill(page, { "gr-joint": 5 });
+    await expect(page.locator("#gr-res-kg")).toHaveText("4.0 kg");
+    await expect(page.locator("#gr-res-small")).toHaveText("2 × 2.5 kg");
+    await expect(page.locator("#gr-res-large")).toHaveText("1 × 5 kg");
+  });
+
+  test("agrees with the tile calculator's grout for the same job", async ({ page }) => {
+    await fill(page, { "gr-area": 12, "gr-tile-l": 600, "gr-tile-w": 600, "gr-thick": 9, "gr-joint": 3 });
+    await expect(page.locator("#gr-res-kg")).toHaveText("1.9 kg");
+    await page.goto("/tiling-material-calculator/");
+    await fill(page, { "calc-area": 12, "calc-tile-l": 600, "calc-tile-w": 600, "calc-thick": 9, "calc-joint": 3 });
+    await expect(page.locator("#res-grout")).toHaveText("1.9 kg (1 × 2.5 kg)");
+  });
+
+  test("treats blank inputs as zero", async ({ page }) => {
+    await fill(page, { "gr-area": "" });
+    await expect(page.locator("#gr-res-kg")).toHaveText("–");
+    await expect(page.locator("#gr-res-small")).toHaveText("–");
+  });
+
+  test("every input has a visible label", async ({ page }) => {
+    for (const id of ["gr-area", "gr-tile-l", "gr-tile-w", "gr-thick", "gr-joint", "gr-waste"]) {
+      await expect(page.locator(`label[for="${id}"]`)).toBeVisible();
+    }
+  });
+});
+
+// SEO Phase 3: CIS calculator. CIS comes off labour (and any markup), never materials at cost or VAT.
+test.describe("CIS calculator", () => {
+  test.beforeEach(async ({ page }) => { await page.goto("/cis-calculator/"); });
+
+  test("matches the first worked example: registered, not VAT registered", async ({ page }) => {
+    await expect(page.locator("#cis-res-invoice")).toHaveText("£1,500.00");
+    await expect(page.locator("#cis-res-vat")).toHaveText("not VAT registered");
+    await expect(page.locator("#cis-res-base")).toHaveText("£1,200.00");
+    await expect(page.locator("#cis-res-deduction")).toHaveText("£240.00 (20%)");
+    await expect(page.locator("#cis-res-paid")).toHaveText("£1,260.00");
+    await expect(page.locator("#cis-rc-note")).toBeHidden();
+  });
+
+  test("30% if not registered, nothing with gross payment status", async ({ page }) => {
+    await page.locator("#cis-rate").selectOption("30");
+    await expect(page.locator("#cis-res-deduction")).toHaveText("£360.00 (30%)");
+    await expect(page.locator("#cis-res-paid")).toHaveText("£1,140.00");
+    await page.locator("#cis-rate").selectOption("0");
+    await expect(page.locator("#cis-res-deduction")).toHaveText("£0.00 (gross payment status)");
+    await expect(page.locator("#cis-res-paid")).toHaveText("£1,500.00");
+  });
+
+  test("markup on materials is deducted from, materials at cost are not", async ({ page }) => {
+    await fill(page, { "cis-markup": 50 });
+    await expect(page.locator("#cis-res-invoice")).toHaveText("£1,550.00");
+    await expect(page.locator("#cis-res-base")).toHaveText("£1,250.00");
+    await expect(page.locator("#cis-res-deduction")).toHaveText("£250.00 (20%)");
+    await expect(page.locator("#cis-res-paid")).toHaveText("£1,300.00");
+  });
+
+  test("matches the reverse charge worked example, and normal VAT for comparison", async ({ page }) => {
+    await fill(page, { "cis-labour": 2000, "cis-materials": 500 });
+    await page.locator("#cis-vat").selectOption("rc");
+    await expect(page.locator("#cis-res-vat")).toHaveText("£500.00 reverse charge");
+    await expect(page.locator("#cis-res-deduction")).toHaveText("£400.00 (20%)");
+    await expect(page.locator("#cis-res-paid")).toHaveText("£2,100.00");
+    await expect(page.locator("#cis-rc-note")).toBeVisible();
+    await page.locator("#cis-vat").selectOption("normal");
+    await expect(page.locator("#cis-res-vat")).toHaveText("£500.00 added");
+    await expect(page.locator("#cis-res-deduction")).toHaveText("£400.00 (20%)");   // VAT never changes the deduction
+    await expect(page.locator("#cis-res-paid")).toHaveText("£2,600.00");
+    await expect(page.locator("#cis-rc-note")).toBeHidden();
+  });
+
+  test("works in pence", async ({ page }) => {
+    await fill(page, { "cis-labour": 333.33, "cis-materials": 0 });
+    await expect(page.locator("#cis-res-deduction")).toHaveText("£66.67 (20%)");
+    await expect(page.locator("#cis-res-paid")).toHaveText("£266.66");
+  });
+
+  test("every input has a visible label", async ({ page }) => {
+    for (const id of ["cis-labour", "cis-materials", "cis-markup", "cis-rate", "cis-vat"]) {
+      await expect(page.locator(`label[for="${id}"]`)).toBeVisible();
+    }
+  });
+});

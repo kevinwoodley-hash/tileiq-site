@@ -86,3 +86,44 @@ test.describe("SEO content", () => {
     }
   });
 });
+
+// SEO Phase 3: grout and CIS calculators are new pages, linked from the menu, footer, guides hub and sitemap.
+test.describe("SEO Phase 3 pages", () => {
+  test.skip(({ isMobile }) => isMobile, "desktop is enough for markup checks");
+
+  const pages = [
+    ["/grout-calculator/", "Grout Calculator UK – How Much Grout Do I Need? | TileIQ"],
+    ["/cis-calculator/", "CIS Calculator UK: Work Out Your CIS Deduction | TileIQ"],
+  ];
+  for (const [path, title] of pages) {
+    test(`${path} has its title, canonical, one H1 and calculator + FAQ data`, async ({ page }) => {
+      await page.goto(path);
+      await expect(page).toHaveTitle(title);
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://tile-iq.com" + path);
+      await expect(page.locator("h1")).toHaveCount(1);
+      const desc = await page.locator('meta[name="description"]').getAttribute("content");
+      expect(desc.length).toBeLessThanOrEqual(160);
+      const ld = JSON.parse(await page.locator('script[type="application/ld+json"]').first().textContent());
+      const types = ld["@graph"].map(x => x["@type"]);
+      expect(types).toEqual(expect.arrayContaining(["BreadcrumbList", "WebApplication", "FAQPage"]));
+      const faq = ld["@graph"].find(x => x["@type"] === "FAQPage");
+      for (const q of faq.mainEntity) await expect(page.locator("details summary", { hasText: q.name })).toHaveCount(1);
+      await expect(page.locator(`header a[href="${path}"]`)).toHaveCount(1);
+      await expect(page.locator(`footer a[href="${path}"]`)).toHaveCount(1);
+    });
+  }
+
+  test("guides hub and sitemap list both new calculators", async ({ page, request }) => {
+    await page.goto("/guides/");
+    for (const [path] of pages) await expect(page.locator(`main a[href="${path}"]`).first()).toBeAttached();
+    const xml = await (await request.get("/sitemap.xml")).text();
+    for (const [path] of pages) expect(xml).toContain(`<loc>https://tile-iq.com${path}</loc>`);
+  });
+
+  test("grout pages link to the grout calculator from their main content", async ({ page }) => {
+    for (const path of ["/tiling-material-calculator/", "/guides/tile-wastage-and-materials/", "/guides/tile-adhesive-coverage/"]) {
+      await page.goto(path);
+      await expect(page.locator('main a[href="/grout-calculator/"]').first()).toBeAttached();
+    }
+  });
+});
