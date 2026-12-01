@@ -127,3 +127,51 @@ test.describe("SEO Phase 3 pages", () => {
     }
   });
 });
+
+// SEO Phase 4: job management comparison hub and Tradify alternatives guide.
+test.describe("SEO Phase 4 pages", () => {
+  test.skip(({ isMobile }) => isMobile, "desktop is enough for markup checks");
+
+  const guides = [
+    ["/guides/best-job-management-software-uk/", "Best Job Management Software for Tradesmen UK (2026)"],
+    ["/guides/tradify-alternatives-for-tilers/", "Tradify Alternatives for Tilers (UK 2026): Prices Compared"],
+  ];
+  for (const [path, title] of guides) {
+    test(`${path} has its title, canonical, Article data, sources and is honest about TileIQ being single-user`, async ({ page }) => {
+      await page.goto(path);
+      await expect(page).toHaveTitle(title);
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://tile-iq.com" + path);
+      await expect(page.locator("h1")).toHaveCount(1);
+      const desc = await page.locator('meta[name="description"]').getAttribute("content");
+      expect(desc.length).toBeLessThanOrEqual(160);
+      const ld = JSON.parse(await page.locator('script[type="application/ld+json"]').first().textContent());
+      expect(ld["@graph"].map(x => x["@type"])).toContain("Article");
+      await expect(page.locator("#sources")).toBeAttached();
+      await expect(page.locator("main")).toContainText("we're not neutral");
+      await expect(page.locator("main")).toContainText("single-user");
+    });
+  }
+
+  test("the hub and alternatives guide link to each other", async ({ page }) => {
+    await page.goto(guides[0][0]);
+    await expect(page.locator(`main a[href="${guides[1][0]}"]`).first()).toBeAttached();
+    await page.goto(guides[1][0]);
+    await expect(page.locator(`main a[href="${guides[0][0]}"]`).first()).toBeAttached();
+  });
+
+  const linkers = ["/guides/best-apps-for-tilers-uk/", "/guides/tileiq-vs-tradify/", "/guides/tileiq-vs-powered-now/",
+    "/guides/tileiq-vs-mucka/", "/guides/tileiq-vs-tilers-mate/", "/software-for-tilers/", "/tiling-job-management/"];
+  for (const path of linkers) {
+    test(`${path} links to the job management hub from its main content`, async ({ page }) => {
+      await page.goto(path);
+      await expect(page.locator(`main a[href="${guides[0][0]}"]`).first()).toBeAttached();
+    });
+  }
+
+  test("guides hub and sitemap list both new guides", async ({ page, request }) => {
+    await page.goto("/guides/");
+    for (const [path] of guides) await expect(page.locator(`main a[href="${path}"]`).first()).toBeAttached();
+    const xml = await (await request.get("/sitemap.xml")).text();
+    for (const [path] of guides) expect(xml).toContain(`<loc>https://tile-iq.com${path}</loc>`);
+  });
+});
