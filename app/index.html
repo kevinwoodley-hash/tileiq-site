@@ -545,6 +545,7 @@
     <div class="page-body" style="display:flex;flex-direction:column;gap:12px;padding:14px 16px 24px;">
         <div style="text-align:center;">
             <div id="home-greeting" style="font-size:19px;font-weight:800;color:var(--text);margin-bottom:4px;"></div>
+            <div id="start-switch-home" class="start-switch" style="display:none;"></div>
             <div id="home-tier-badge" style="display:inline-block;margin-bottom:2px;"></div>
         </div>
 
@@ -866,6 +867,8 @@
             <h2 class="page-title">Jobs</h2>
             <span id="job-count" class="badge">0</span>
         </div>
+        <!-- Start screen switch without going into Settings (renderStartSwitches in script.js) -->
+        <div id="start-switch-jobs" class="start-switch" style="display:none;"></div>
         <div id="reminder-banner" style="display:none;margin-bottom:12px;"></div>
         <div id="quote-totals-bar" style="display:none;gap:8px;margin-bottom:12px;"></div>
         <div style="margin-bottom:12px;">
@@ -893,7 +896,11 @@
         <div id="jobs-list"></div>
         <div id="jobs-empty" class="empty-state hidden">
             <div class="empty-icon">📋</div>
-            <p>No jobs yet — tap + New Job to start.</p>
+            <p style="font-size:16px;font-weight:800;color:var(--ink);margin-bottom:4px;">No estimates yet</p>
+            <p style="margin-top:0;">Add the customer, measure up, and your estimate's ready to send.</p>
+            <button type="button" id="jobs-empty-create" onclick="goNewJob()" class="btn-primary" style="width:100%;max-width:340px;padding:14px;font-size:16px;margin-top:6px;">Create your first estimate</button>
+            <button type="button" id="jobs-empty-sample" onclick="trySampleData()" class="btn-secondary" style="width:100%;max-width:340px;margin-top:10px;">Try with sample data</button>
+            <div class="pre-account-only" style="font-size:13px;color:var(--muted);margin-top:14px;">Already have an account? <a href="#" onclick="event.preventDefault();goSignInFromStart()" style="color:var(--amber,#E07A2F);font-weight:700;">Sign in</a></div>
         </div>
     </div>
 </div>
@@ -910,8 +917,8 @@
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
                 <div class="form-section-label" style="margin-bottom:0;">Customer Details</div>
                 <div style="display:flex;gap:6px;">
-                    <button onclick="showPasteExtract()" style="background:none;border:1px solid var(--amber,#E07A2F);color:var(--amber,#E07A2F);border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;">📋 Paste</button>
-                    <button onclick="showSavedCustomers('nj')" style="background:none;border:1px solid var(--border);color:var(--muted);border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;">👤 Saved</button>
+                    <button onclick="withAccount(showPasteExtract)" style="background:none;border:1px solid var(--amber,#E07A2F);color:var(--amber,#E07A2F);border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;">📋 Paste</button>
+                    <button onclick="showSavedCustomers('nj')" class="needs-account" style="background:none;border:1px solid var(--border);color:var(--muted);border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;">👤 Saved</button>
                 </div>
             </div>
             <div class="field-group">
@@ -925,35 +932,38 @@
                     <input id="nj-phone" type="tel" placeholder="07xxx xxxxxx">
                 </div>
                 <div class="field-group">
-                    <label>Email</label>
-                    <input id="nj-email" type="email" placeholder="name@email.com">
-                </div>
-            </div>
-            <div class="field-group">
-                <label>Address</label>
-                <input id="nj-address" placeholder="Street address" autocomplete="off">
-            </div>
-            <div class="field-row">
-                <div class="field-group">
-                    <label>Town / City</label>
-                    <input id="nj-city">
-                </div>
-                <div class="field-group">
                     <label><span class="postcodelabel">Postcode</span></label>
                     <div style="display:flex;gap:6px;">
-                        <input id="nj-postcode" style="flex:1;">
+                        <input id="nj-postcode" style="flex:1;min-width:0;">
                         <button onclick="gpsAddress('nj')" class="btn-secondary" style="padding:0 12px;white-space:nowrap;" title="Use GPS">📍</button>
                     </div>
                 </div>
             </div>
             <div id="pc-result-nj" class="pc-result hidden"></div>
 
+            <!-- Only the customer's name is needed to start: the rest is here when wanted (Dec 2026).
+                 Opens by itself when anything inside is filled (syncNewJobMore in script.js). -->
+            <details id="nj-more" class="nj-more">
+                <summary>More details <span>email, address, job notes</span></summary>
+            <div class="field-group">
+                <label>Email</label>
+                <input id="nj-email" type="email" placeholder="name@email.com">
+            </div>
+            <div class="field-group">
+                <label>Address</label>
+                <input id="nj-address" placeholder="Street address" autocomplete="off">
+            </div>
+            <div class="field-group">
+                <label>Town / City</label>
+                <input id="nj-city">
+            </div>
+
             <div class="form-section-label" style="margin-top:18px;">Job Details</div>
             <div class="field-group">
                 <label>Job Description (optional)</label>
                 <div style="display:flex;gap:8px;align-items:flex-start;">
                     <input id="nj-desc" placeholder="e.g. Kitchen floor + bathroom walls" style="flex:1;">
-                    <button onclick="generateJobDesc('nj-desc','nj-name','nj-address','nj-city')" class="btn-secondary" style="white-space:nowrap;padding:10px 12px;" title="AI generate">✨</button>
+                    <button onclick="withAccount(() => generateJobDesc('nj-desc','nj-name','nj-address','nj-city'))" class="btn-secondary" style="white-space:nowrap;padding:10px 12px;" title="AI generate">✨</button>
                 </div>
             </div>
             <div class="field-row">
@@ -989,11 +999,15 @@
                     </select>
                 </div>
             </div>
-            <div class="form-actions">
+            </details>
+            <div class="form-actions sticky-actions">
                 <button onclick="goDashboard()" class="btn-secondary">Cancel</button>
-                <button onclick="saveCustomerFromForm('nj')" class="btn-secondary" style="flex:0.6;">💾 Save Customer</button>
+                <button onclick="withAccount(() => saveCustomerFromForm('nj'))" class="btn-secondary" style="flex:0.6;">💾 Save Customer</button>
                 <button onclick="createJob()" class="btn-primary">Next →</button>
             </div>
+            <!-- Optional sample data (Dec 2026): never added on its own -->
+            <button type="button" id="nj-try-sample" onclick="trySampleData()" class="btn-secondary" style="width:100%;margin-top:12px;">Try with sample data</button>
+            <div class="pre-account-only" style="text-align:center;font-size:13px;color:var(--muted);margin-top:12px;">Already have an account? <a href="#" onclick="event.preventDefault();goSignInFromStart()" style="color:var(--amber,#E07A2F);font-weight:700;">Sign in</a></div>
         </div>
     </div>
 </div>
@@ -1287,7 +1301,7 @@
         <!-- NAME -->
         <div class="form-card" style="margin-bottom:8px;">
             <div class="field-group" style="margin-bottom:0;">
-                <label>Room Name *</label>
+                <label>Room Name <span style="font-weight:400;text-transform:none;">(optional)</span></label>
                 <input id="rm-name" placeholder="e.g. Main Bathroom" oninput="rmCalc()">
             </div>
         </div>
@@ -2474,7 +2488,7 @@
             <div id="rm-breakdown" class="total-breakdown"></div>
         </div>
 
-        <div class="form-actions" style="margin-top:14px;">
+        <div class="form-actions sticky-actions" style="margin-top:14px;">
             <button onclick="goJob()" class="btn-secondary">Cancel</button>
             <button onclick="saveRoom()" class="btn-primary">Save Room</button>
         </div>
@@ -2586,6 +2600,24 @@
 
         <!-- ═══ PROFILE TAB ═══ -->
         <div id="stab-panel-profile" class="stab-panel">
+            <!-- Start screen (iOS/Android): kept on this device; renderStartScreenSetting() in script.js -->
+            <div class="form-card" id="start-screen-card" style="margin-top:12px;display:none;">
+                <div class="form-section-label">Start screen</div>
+                <div style="font-size:13px;color:var(--muted);margin-bottom:10px;">What TileIQ opens on.</div>
+                <label style="display:flex;gap:10px;align-items:center;font-size:15px;cursor:pointer;padding:8px 0;">
+                    <input type="radio" name="start-screen" id="start-screen-jobs" value="jobs" onchange="setStartScreen(this.value)" style="width:20px;height:20px;"> Jobs
+                </label>
+                <label style="display:flex;gap:10px;align-items:center;font-size:15px;cursor:pointer;padding:8px 0;">
+                    <input type="radio" name="start-screen" id="start-screen-estimate" value="estimate" onchange="setStartScreen(this.value)" style="width:20px;height:20px;"> Add new estimate
+                </label>
+                <label style="display:flex;gap:10px;align-items:center;font-size:15px;cursor:pointer;padding:8px 0;">
+                    <input type="radio" name="start-screen" id="start-screen-dashboard" value="dashboard" onchange="setStartScreen(this.value)" style="width:20px;height:20px;"> Dashboard
+                </label>
+            </div>
+            <div class="form-card" style="margin-top:12px;">
+                <div class="form-section-label">Sample data</div>
+                <div id="sample-data-setting"></div>
+            </div>
             <div class="form-card" style="margin-top:12px;">
                 <div class="form-section-label">Change Password</div>
                 <div id="change-pwd-msg" class="auth-error hidden"></div>
@@ -3111,6 +3143,11 @@
             </div>
         </div>
         <div id="quote-status-bar" style="display:none;margin-bottom:10px;padding:12px 14px;border-radius:10px;text-align:center;font-weight:700;font-size:15px;"></div>
+        <!-- Until this estimate has been sent: one big Send button, always on screen (syncQuoteSendBar) -->
+        <div id="quote-send-bar" class="sticky-actions" style="display:none;flex-direction:column;gap:6px;margin-bottom:12px;">
+            <button type="button" id="quote-send-big" onclick="sendQuote()" class="btn-primary" style="width:100%;padding:15px;font-size:17px;">📤 Send estimate</button>
+            <button type="button" onclick="goAddRoom()" style="background:none;border:none;color:var(--muted);font-size:13px;font-weight:600;padding:4px;cursor:pointer;">＋ Add another room first</button>
+        </div>
         <button id="quote-convert-btn" onclick="convertToInvoice()" class="btn-secondary" style="width:100%;padding:14px;font-size:15px;margin-bottom:12px;">🧾 Convert to Invoice</button>
         <div id="invoice-status-bar" style="display:none;margin-bottom:12px;"></div>
         <div id="accounting-export-section" style="display:none;">
@@ -4332,6 +4369,8 @@
 <div id="screen-terms" class="screen hidden"></div>
 
 <!-- BOTTOM NAV BAR -->
+<!-- "Create estimate" stays on screen while looking round a sample estimate (syncSampleCreateButton) -->
+<button type="button" id="sample-create-fab" onclick="goNewJob()" style="display:none;position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 78px);z-index:8990;align-items:center;gap:6px;background:linear-gradient(135deg,#f59e0b,#eab308);color:#1c1400;border:none;border-radius:99px;padding:12px 18px;font-size:15px;font-weight:800;box-shadow:0 6px 18px rgba(0,0,0,.35);cursor:pointer;">➕ Create estimate</button>
 <div id="bottom-nav" style="display:none;position:fixed;bottom:0;left:0;right:0;z-index:9000;background:#0f172a;border-top:1px solid #1e293b;padding-bottom:env(safe-area-inset-bottom);flex-direction:row;align-items:stretch;backdrop-filter:none;">
     <button onclick="goHome()" id="bnav-home" style="flex:1;background:none;border:none;padding:10px 4px 8px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--text-muted);font-size:10px;font-weight:700;">
         <span style="font-size:22px;">🏠</span>Home

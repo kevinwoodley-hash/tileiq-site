@@ -98,7 +98,7 @@ let settings = {
     finDefaultMethod: "bank_transfer", // pre-picked "paid by" when recording a payment
     finCustomCategories: [], // the tiler's own expense categories: [{ key, label, job, kind }]
     staleEnquiryDays: 5, // days an enquiry can sit with no quote sent before Your Day flags it as going cold
-    demoJobsSeeded: false, // one-shot flag — once true, the two demo jobs are never re-seeded even if all real jobs are later deleted
+    demoJobsSeeded: false, // no longer used: sample data is only added when asked for (trySampleData). Kept so old settings rows still load.
     // tile type labour multipliers
     tileRates: {
         ceramic:      1.0,
@@ -208,14 +208,10 @@ function show(id) {
     // signing in and restoring a saved session call show("screen-home") directly, not goHome().
     if (id === "screen-signin") syncSignInScreen();
     if (id === "screen-signup") { try { PartnerCode.prefillSignup(); initSignupRegion(); } catch (_) {} }
-    if (id === "screen-home") {
-        if (currentUser && !currentUser.is_anonymous) rememberRealAccount();
-        try { TQA.maybeAsk(); } catch (_) {}
-        try { TesterFeedback.onHome(); } catch (_) {}
-        try { PartnerCode.onHome(); } catch (_) {}
-        // Portfolio counts for the Home link: fetched once, then kept up to date by the portfolio screens
-        setTimeout(() => { try { if (!PortfolioUI.loaded) PortfolioUI.load().then(() => PortfolioUI.homeSubtitle()).catch(() => {}); } catch (_) {} }, 1500);
-    }
+    // No account on this device yet (new user on Add new estimate): see .pre-account-only / .needs-account in style.css
+    document.body.classList.toggle("no-account", !currentUser);
+    if (id === "screen-home") _onAppLanded();
+    _currentScreen = id;
     try { TQA.screen(id); } catch (_) {}
     if (el) {
         el.classList.remove("hidden");
@@ -229,6 +225,21 @@ function show(id) {
         }, 50);
     }
     _updateBottomNav(id);
+    try { syncSampleCreateButton(id); } catch (_) {}
+    if (id === "screen-home" || id === "screen-dashboard") { try { renderStartSwitches(); } catch (_) {} }
+    try { saveResumePoint(id); } catch (_) {}
+}
+
+let _currentScreen = null;
+// What used to run only when Home was shown: the analytics choice, tester and partner prompts,
+// the portfolio count. Also run when the app opens on Add new estimate instead (goStartScreen).
+function _onAppLanded() {
+    if (currentUser && !currentUser.is_anonymous) rememberRealAccount();
+    try { TQA.maybeAsk(); } catch (_) {}
+    try { TesterFeedback.onHome(); } catch (_) {}
+    try { PartnerCode.onHome(); } catch (_) {}
+    // Portfolio counts for the Home link: fetched once, then kept up to date by the portfolio screens
+    setTimeout(() => { try { if (currentUser && !PortfolioUI.loaded) PortfolioUI.load().then(() => PortfolioUI.homeSubtitle()).catch(() => {}); } catch (_) {} }, 1500);
 }
 
 function _updateBottomNav(screenId) {
@@ -243,9 +254,12 @@ function _updateBottomNav(screenId) {
     const hideScreens = ["screen-loading","screen-signin","screen-signup","screen-verify",
                          "screen-forgot","screen-set-password"];
 
-    const shouldShow = navScreens.includes(screenId) || 
-                      (!hideScreens.includes(screenId) && screenId !== "screen-loading");
+    // Before there's any account on this device (a new user straight onto Add new estimate) the
+    // other tabs have nothing to show yet, so the bar stays hidden until the first save.
+    const shouldShow = !!currentUser && (navScreens.includes(screenId) ||
+                      (!hideScreens.includes(screenId) && screenId !== "screen-loading"));
     nav.style.display = shouldShow ? "flex" : "none";
+    document.body.classList.toggle("has-bottom-nav", shouldShow);   // .sticky-actions sit above it
 
     // Highlight active tab
     const map = {
@@ -661,6 +675,8 @@ const TQA = (() => {
     // Called from show("screen-home"), so sign-in, a restored session and the Home tab all trigger it.
     function maybeAsk() {
         if (!isNativeApp() || (consent() && lsGet(CONSENT_V_KEY) === CONSENT_VERSION) || document.getElementById("tqa-consent")) return;
+        // Nothing in the way of a new tiler's first estimate: asked once one has been sent
+        try { if (firstEstimateStillToSend()) return; } catch (_) {}
         const el = document.createElement("div");
         el.id = "tqa-consent";
         el.style.cssText = "position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:99990;background:#111418;color:#f4f7f8;border:1px solid #2a3138;border-radius:16px;padding:16px;box-shadow:0 18px 50px rgba(0,0,0,.5);font-size:14px;line-height:1.5;";
@@ -1970,6 +1986,10 @@ function isAppAdmin(user) {
 function handleDeepLink(url) {
     if (!url) return;
     if (TesterFeedback.fromDeepLink(url)) return;       // https://tile-iq.com/become-a-tester, tileiq://become-a-tester
+    // A link to one job/estimate (tileiq://job/<id>, tileiq://estimate/<id>) opens it directly,
+    // whatever the start screen, once the tiler's jobs are on the device.
+    const itemMatch = url.match(/^tileiq:\/\/(?:job|estimate)\/([A-Za-z0-9_-]+)/);
+    if (itemMatch) { openLinkedJob(itemMatch[1]); return; }
     if (url.startsWith("tileiq://reset-password") || url.startsWith("https://tileiq.app/reset-password")) {
         const urlObj = url.startsWith("tileiq://")
             ? new URL(url.replace("tileiq://reset-password", "https://tileiq.app/reset"))
@@ -2061,6 +2081,12 @@ function handleDeepLink(url) {
         return;
     }
 
+}
+
+function openLinkedJob(id, tries = 0) {
+    if (!currentUser || (isLoadingJobs && tries < 20)) { if (tries < 20) setTimeout(() => openLinkedJob(id, tries + 1), 500); return; }
+    if (jobs.some(j => j.id === id)) { currentJobId = id; goJob(id); }
+    else alert("That estimate isn't on this account.");
 }
 
 // Register deep link listeners.
@@ -2232,7 +2258,7 @@ function tryOfflineLogin(email, password) {
         const btn = document.getElementById("si-submit");
         if (btn) { btn.disabled = false; btn.textContent = "Sign in"; }
         localStorage.removeItem("tileiq-signed-out");
-        show("screen-home");
+        goStartScreen();
         renderHomeScreen();
         updatePrepPriceBadges();
         if (!navigator.onLine) _updateSyncBadge(true);
@@ -2328,8 +2354,8 @@ async function authSignIn() {
         localStorage.removeItem("tileiq-signed-out");
         saveBiometricCredentials(email, password);
 
-        // Show home screen immediately after login
-        show("screen-home");
+        // Show the start screen immediately after login
+        goStartScreen();
         isLoadingJobs = true;
         renderHomeScreen();
         updatePrepPriceBadges();
@@ -2342,7 +2368,6 @@ async function authSignIn() {
             .catch(e => console.error("setSession error:", e));
 
         loadUserData().then(() => {
-            seedDemoJobsIfNeeded();
             isLoadingJobs = false;
             renderHomeScreen();
             renderDashboard();
@@ -2423,7 +2448,9 @@ function _finishWebOAuthReturn() {
 // Finishes a Google/Apple sign-in once tileiq://oauth-callback delivers the
 // tokens — mirrors authSignIn()'s success path (session storage, cached-user
 // handling, home screen + full data load) since there's no password here.
-async function completeOAuthSignIn(accessToken, refreshToken, expiresIn) {
+// opts.landing === false: stay on the current screen (a guest account made in the background
+// by ensureAccount, e.g. when a new user taps Next on their first estimate).
+async function completeOAuthSignIn(accessToken, refreshToken, expiresIn, opts = {}) {
     try {
         const json = await new Promise((resolve, reject) => {
             const xhr = new XMLHttpRequest();
@@ -2506,8 +2533,8 @@ async function completeOAuthSignIn(accessToken, refreshToken, expiresIn) {
         localStorage.setItem("tileiq-last-user", currentUser.id);
         localStorage.removeItem("tileiq-signed-out");
 
-        show("screen-home");
-        isLoadingJobs = true;
+        if (opts.landing !== false) goStartScreen();
+        isLoadingJobs = opts.landing !== false;
         renderHomeScreen();
         updatePrepPriceBadges();
         applyRegionLabels(); // best-effort with whatever's cached; loadUserData() refreshes this again once the real row is fetched
@@ -2516,7 +2543,6 @@ async function completeOAuthSignIn(accessToken, refreshToken, expiresIn) {
             .catch(e => console.error("setSession error:", e));
 
         loadUserData().then(() => {
-            seedDemoJobsIfNeeded();
             isLoadingJobs = false;
             renderHomeScreen();
             renderDashboard();
@@ -3510,7 +3536,7 @@ async function loadUserData() {
                     const localSet = localStorage.getItem(LOCAL_SETTINGS_KEY(currentUser.id));
                     if (localSet) settings = { ...DEFAULT_SETTINGS, ...JSON.parse(localSet) };
                 } catch(e) { jobs = []; }
-                show("screen-home");
+                goStartScreen();
                 isLoadingJobs = jobs.length === 0;
                 renderHomeScreen();
                 renderDashboard();
@@ -3521,6 +3547,7 @@ async function loadUserData() {
                     _updateSyncBadge(true);
                     isLoadingJobs = false;
                     renderHomeScreen();
+                    renderDashboard();   // the Jobs list may be the start screen: don't leave it on the spinner
                 } else {
                     // Online — defer network calls so UI renders first
                     setTimeout(async () => {
@@ -3529,8 +3556,7 @@ async function loadUserData() {
                                 sb.auth.setSession({ access_token: session.access_token, refresh_token: session.refresh_token }).catch(() => {}),
                                 loadUserData()
                             ]);
-                            seedDemoJobsIfNeeded();
-                            isLoadingJobs = false;
+                                            isLoadingJobs = false;
                             renderHomeScreen();
                             renderDashboard();
                             updatePrepPriceBadges();
@@ -3544,6 +3570,7 @@ async function loadUserData() {
                             isLoadingJobs = false;
                             if (!navigator.onLine) _updateSyncBadge(true);
                             renderHomeScreen();
+                            renderDashboard();
                             console.error("Startup network error (using cache):", e);
                         }
                     }, 50);
@@ -3561,9 +3588,10 @@ async function loadUserData() {
         } catch(e) { console.error("Startup session restore failed:", e); }
     }
 
-    // No session — sign in screen
-    show("screen-signin");
-    initBiometricButton();
+    // No session. A brand-new install (iOS/Android) opens straight onto Add new estimate, no
+    // sign-up needed; anyone who's had an account on this phone gets the sign-in screen.
+    if (isFirstRunWithoutAccount()) enterWithoutAccount();
+    else { show("screen-signin"); initBiometricButton(); }
     const offlineBanner = document.getElementById("signin-offline-banner");
     if (offlineBanner) offlineBanner.style.display = navigator.onLine ? "none" : "block";
     setTimeout(async () => {
@@ -4694,11 +4722,12 @@ function renderHomeScreen() {
         try {
             const stored = localStorage.getItem("sb-lzwmqabxpxuuznhbpewm-auth-token");
             const sessionUser = stored ? JSON.parse(stored).user : currentUser;
-            const name = sessionUser?.user_metadata?.full_name || sessionUser?.email?.split("@")[0] || "there";
+            const name = sessionUser?.user_metadata?.full_name || sessionUser?.email?.split("@")[0] || "";
             const hr = new Date().getHours();
             const timeOfDay = hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
             const firstName = name.charAt(0).toUpperCase() + name.slice(1);
-            greetEl.textContent = `${timeOfDay}, ${firstName} 👋`;
+            // No name yet (guest, or no account): just "Good afternoon 👋", not "Good afternoon, There"
+            greetEl.textContent = firstName ? `${timeOfDay}, ${firstName} 👋` : `${timeOfDay} 👋`;
         } catch(e) {}
     }
     // Tier badge
@@ -4770,11 +4799,12 @@ function goDashboard() {
         try {
             const stored = localStorage.getItem("sb-lzwmqabxpxuuznhbpewm-auth-token");
             const sessionUser = stored ? JSON.parse(stored).user : currentUser;
-            const name = sessionUser?.user_metadata?.full_name || sessionUser?.email?.split("@")[0] || "there";
+            const name = sessionUser?.user_metadata?.full_name || sessionUser?.email?.split("@")[0] || "";
             const hr = new Date().getHours();
             const timeOfDay = hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
             const firstName = name.charAt(0).toUpperCase() + name.slice(1);
-            greetEl.textContent = `${timeOfDay}, ${firstName} 👋`;
+            // No name yet (guest, or no account): just "Good afternoon 👋", not "Good afternoon, There"
+            greetEl.textContent = firstName ? `${timeOfDay}, ${firstName} 👋` : `${timeOfDay} 👋`;
         } catch(e) {
             if (currentUser) {
                 const name = currentUser.email?.split("@")[0] || "there";
@@ -5475,6 +5505,7 @@ function renderDashboard() {
         if (countEl) countEl.textContent = "";
         return;
     }
+    empty.style.display = ""; // undo the loading state's display:none, or the empty state never shows again
     const query = (document.getElementById("jobs-search")?.value || "").toLowerCase().trim();
     const quoteFilter = document.getElementById("jobs-quote-filter")?.value || "";
     const showingArchived = quoteFilter === "archived";
@@ -5520,9 +5551,12 @@ function renderDashboard() {
     if (countEl) countEl.textContent = filtered.length;
 
     if (!filtered.length) {
-        list.innerHTML = query ? `<div class="empty-state"><div class="empty-icon">🔍</div><p>No results for "${query}"</p></div>` : "";
-        empty.classList.toggle("hidden", !!query || !jobs.length);
-        if (!query && !jobs.length) empty.classList.remove("hidden");
+        // "Create your first estimate" only when there's nothing at all; a search or filter
+        // that matches nothing just says so.
+        const none = !jobs.length;
+        list.innerHTML = query ? `<div class="empty-state"><div class="empty-icon">🔍</div><p>No results for "${query.replace(/&/g,"&amp;").replace(/</g,"&lt;")}"</p></div>`
+            : none ? "" : `<div class="empty-state"><div class="empty-icon">📋</div><p>No jobs here.</p></div>`;
+        empty.classList.toggle("hidden", !!query || !none);
         return;
     }
     empty.classList.add("hidden");
@@ -5557,7 +5591,7 @@ function renderDashboard() {
             ${j.jobArchived ? `<div style="font-size:11px;font-weight:700;color:#64748b;letter-spacing:0.05em;margin-bottom:8px;">📦 ARCHIVED</div>` : ""}
             <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;">
                 <div style="flex:1;min-width:0;">
-                    <div class="job-card-name">${j.customerName ? j.customerName.replace(/&/g,"&amp;").replace(/</g,"&lt;") : ""}${quoteOptionBadge(j)}${j.isDemo ? ` <span style="background:#1e40af;color:#dbeafe;font-size:10px;font-weight:800;padding:2px 7px;border-radius:99px;vertical-align:middle;">DEMO</span>` : ""}</div>
+                    <div class="job-card-name">${j.customerName ? j.customerName.replace(/&/g,"&amp;").replace(/</g,"&lt;") : ""}${quoteOptionBadge(j)}${j.isDemo ? ` <span class="sample-badge">Sample</span>` : ""}</div>
                     ${addr ? `<div style="font-size:12px;color:var(--text-muted);margin-top:3px;">📍 ${addr.replace(/&/g,"&amp;").replace(/</g,"&lt;")}</div>` : ""}
                     ${j.phone ? `<div style="font-size:12px;color:var(--text-muted);margin-top:2px;">📞 ${j.phone.replace(/&/g,"&amp;").replace(/</g,"&lt;")}</div>` : ""}
                     ${(j.source === "voicemail" || j.source === "call" || j.source === "ai_receptionist") && j.areaMeta ? ballparkHtml(j, true) : ""}
@@ -5827,6 +5861,8 @@ function goNewJob() {
     document.getElementById("nj-status").value = "enquiry";
     document.getElementById("nj-supply").value = "customer";
     document.getElementById("nj-worktype").value = "";
+    const more = document.getElementById("nj-more");
+    if (more) more.open = false;
     show("screen-new-job");
     // Inject "Paste from message" button if not already present
     const njName = document.getElementById("nj-name");
@@ -5836,16 +5872,23 @@ function goNewJob() {
         pasteBtn.type = "button";
         pasteBtn.textContent = "📋 Paste from message";
         pasteBtn.style.cssText = "width:100%;padding:11px;margin-bottom:14px;background:transparent;border:1px dashed var(--amber,#E07A2F);color:var(--amber,#E07A2F);border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;";
-        pasteBtn.onclick = showPasteExtract;
+        pasteBtn.onclick = () => withAccount(showPasteExtract);
         njName.closest(".form-card, .field-group")?.parentElement?.insertBefore(pasteBtn, njName.closest(".form-card, .field-group")) ||
         njName.parentElement?.insertBefore(pasteBtn, njName);
     }
     setTimeout(() => document.getElementById("nj-name").focus(), 100);
 }
 
-function createJob() {
+let _creatingJob = false;
+async function createJob() {
     const name = document.getElementById("nj-name").value.trim();
     if (!name) { alert("Please enter the customer name."); return; }
+    // First save on a new install: make the guest account now (never just for opening the form)
+    if (!currentUser) {
+        if (_creatingJob) return;
+        _creatingJob = true;
+        try { if (!(await ensureAccount())) return; } finally { _creatingJob = false; }
+    }
 
     const job = {
         id:           uid(),
@@ -5875,10 +5918,363 @@ function createJob() {
 }
 
 /* ================================================================
-   DEMO JOBS — onboarding: two seeded jobs so a new (or long-stuck,
-   zero-job) user can see and try TileIQ without inventing a customer
-   or finding real measurements first. Never re-seeded once
-   settings.demoJobsSeeded is true, even if both get deleted.
+   START SCREEN AND PICKING UP WHERE YOU LEFT OFF (iOS/Android, Dec 2026)
+   - The apps open on the Jobs list (Create your first estimate / Try with sample data
+     when it's empty), or on Add new estimate (the blank New Job form) or the Dashboard
+     (Home) if the tiler picks one in Settings → Start screen. The choice is kept on
+     this device, not in the account's settings, so it works for guests and before
+     there's any account at all, and survives signing out and in again.
+   - A brand-new install with no account opens straight onto the empty Jobs list, and can
+     start an estimate from there with no sign-up. Nothing is created by opening a screen: the guest account (Supabase anonymous sign-in, same as
+     "Start free") is only made when they tap Next or Try with sample data, or use one
+     of the form's other buttons that need an account (ensureAccount).
+   - Switching apps mid-estimate: the screen being worked on (blank form with what's
+     been typed, job, room editor with its fields, estimate, edit customer) is noted on
+     the device whenever it's left. If the phone closed the app in the background, the
+     next launch goes back there instead of the start screen (within RESUME_MAX_AGE).
+     A notification tap or a link still wins: they're routed after this, as before.
+   - The website demo is unchanged (always Home).
+================================================================ */
+const START_SCREEN_KEY = "tileiq-start-screen";   // "jobs" (default) | "estimate" | "dashboard"
+const RESUME_KEY       = "tileiq-resume";
+const RESUME_MAX_AGE   = 24 * 60 * 60 * 1000;
+const RESUME_SCREENS   = ["screen-new-job", "screen-job", "screen-room", "screen-quote", "screen-edit-job"];
+
+function appIsNative() { try { return !!window.Capacitor?.isNativePlatform?.(); } catch (_) { return false; } }
+function startScreenApplies() { return appIsNative() && !isWebDemo(); }
+function getStartScreen() {
+    try { const v = localStorage.getItem(START_SCREEN_KEY); return v === "dashboard" || v === "estimate" ? v : "jobs"; } catch (_) { return "jobs"; }
+}
+function setStartScreen(v) {
+    const val = v === "dashboard" || v === "estimate" ? v : "jobs";
+    try { localStorage.setItem(START_SCREEN_KEY, val); } catch (_) {}
+    try { TQA.track("start_screen_set", { start_screen: val }); } catch (_) {}
+    renderStartScreenSetting();
+}
+// "Open TileIQ on the Dashboard / Jobs instead" on those two screens, so the start screen can be
+// changed without going into Settings. Shown on the app only, once there's an account (Dashboard
+// needs one). Switching also goes there; the other screen's link switches back.
+let _startSwitchJustSet = null;
+function renderStartSwitches() {
+    const cur = getStartScreen();
+    const show = startScreenApplies() && !!currentUser;
+    const line = (here, other, otherLabel) => {
+        if (_startSwitchJustSet === here) return `✓ TileIQ will open here from now on`;
+        const opensHere = cur === here ? `TileIQ opens here · ` : "";
+        return `${opensHere}<a href="#" onclick="event.preventDefault();switchStartScreen('${other}')">Open on ${otherLabel} instead</a>`;
+    };
+    const jobsEl = document.getElementById("start-switch-jobs");
+    if (jobsEl) { jobsEl.style.display = show ? "" : "none"; if (show) jobsEl.innerHTML = line("jobs", "dashboard", "the Dashboard"); }
+    const homeEl = document.getElementById("start-switch-home");
+    if (homeEl) { homeEl.style.display = show ? "" : "none"; if (show) homeEl.innerHTML = line("dashboard", "jobs", "Jobs"); }
+}
+function switchStartScreen(v) {
+    setStartScreen(v);
+    _startSwitchJustSet = v;
+    if (v === "dashboard") show("screen-home"); else goDashboard();
+    setTimeout(() => { if (_startSwitchJustSet === v) { _startSwitchJustSet = null; renderStartSwitches(); } }, 4000);
+}
+function renderStartScreenSetting() {
+    const card = document.getElementById("start-screen-card");
+    if (card) card.style.display = startScreenApplies() ? "" : "none";
+    const cur = getStartScreen();
+    document.querySelectorAll('input[name="start-screen"]').forEach(r => { r.checked = r.value === cur; });
+    renderSampleDataSetting();
+    renderStartSwitches();
+}
+
+// Where the app lands when it opens (and after signing in). Not used by the Home tab or
+// Back buttons, which still go to Home/Jobs as before.
+function goStartScreen() {
+    if (!startScreenApplies()) { show("screen-home"); return; }
+    if (restoreResumePoint()) { _onAppLanded(); return; }
+    const start = getStartScreen();
+    if (start === "dashboard" && currentUser) { show("screen-home"); return; }
+    _onAppLanded();
+    if (start === "estimate") goNewJob();
+    else goDashboard();          // Jobs list (also Dashboard before there's an account)
+}
+
+// Brand-new install: no session and nobody has signed in on this phone before.
+function isFirstRunWithoutAccount() {
+    try {
+        if (localStorage.getItem("tileiq-signed-out")) return false;
+        if (localStorage.getItem("tileiq-has-account") === "1") return false;
+        const u = JSON.parse(localStorage.getItem(SB_SESSION_KEY) || "{}").user;
+        if (u && u.email && !u.is_anonymous) return false;
+    } catch (_) {}
+    return startScreenApplies();
+}
+function enterWithoutAccount() {
+    isLoadingJobs = false;
+    jobs = [];
+    goStartScreen();
+}
+function goSignInFromStart() {
+    show("screen-signin");
+    try { initBiometricButton(); } catch (_) {}
+}
+
+// Makes the guest account the first time something needs saving. Resolves true once
+// there's a signed-in user (straight away if there already is one).
+let _accountStarting = null;
+async function ensureAccount() {
+    if (currentUser) return true;
+    if (!navigator.onLine) {
+        alert("You're offline. TileIQ needs a connection the first time it saves anything. What you've typed is still here — try again once you're back online.");
+        return false;
+    }
+    if (!_accountStarting) _accountStarting = startGuestSession({ landing: false }).finally(() => { _accountStarting = null; });
+    try { await _accountStarting; } catch (e) {
+        alert("Couldn't save just now (" + (e.message || "network error") + "). What you've typed is still here — please try again.");
+        return false;
+    }
+    if (currentUser) _updateBottomNav(_currentScreen);
+    return !!currentUser;
+}
+async function withAccount(fn) { if (await ensureAccount()) fn(); }
+
+/* ── Resume point ── */
+function _resumeFields(screenSel) {
+    const out = {};
+    document.querySelectorAll(`${screenSel} input[id], ${screenSel} select[id], ${screenSel} textarea[id]`).forEach(el => {
+        if (el.type === "file" || el.type === "password") return;
+        out[el.id] = (el.type === "checkbox" || el.type === "radio") ? { c: !!el.checked } : el.value;
+    });
+    return out;
+}
+function _applyResumeFields(fields) {
+    Object.entries(fields || {}).forEach(([id, v]) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (v && typeof v === "object") el.checked = !!v.c;
+        else el.value = v;
+    });
+}
+function saveResumePoint(screenId) {
+    const id = screenId || _currentScreen;
+    if (!startScreenApplies()) return;
+    if (!RESUME_SCREENS.includes(id)) { localStorage.removeItem(RESUME_KEY); return; }
+    const snap = { screen: id, userId: currentUser?.id || null, jobId: currentJobId || null, at: Date.now() };
+    if (id === "screen-new-job") {
+        snap.fields = _resumeFields("#screen-new-job");
+        // A blank form isn't work in progress: the start screen covers it
+        const typed = ["nj-name","nj-phone","nj-email","nj-address","nj-city","nj-postcode","nj-desc"].some(k => (snap.fields[k] || "").trim());
+        if (!typed) { localStorage.removeItem(RESUME_KEY); return; }
+        snap.jobId = null;
+    } else {
+        const job = getJob();
+        if (!job) { localStorage.removeItem(RESUME_KEY); return; }
+        if (id === "screen-room") {
+            Object.assign(snap, {
+                roomIdx: currentRoomIdx, surfType: currentSurfType, labourType: currentLabourType,
+                section: rmActiveSection || null, fields: _resumeFields("#screen-room"),
+                extraSurfaces, wallDeducts, floorDeducts, niches
+            });
+        } else if (id === "screen-edit-job") {
+            snap.fields = _resumeFields("#screen-edit-job");
+        } else if (id === "screen-quote") {
+            snap.quoteMode = (typeof quoteScreenMode !== "undefined" && quoteScreenMode === "invoice") ? "invoice" : "quote";
+        }
+    }
+    try { localStorage.setItem(RESUME_KEY, JSON.stringify(snap)); }
+    catch (_) { localStorage.removeItem(RESUME_KEY); }
+}
+let _resumingWork = false;
+function clearResumePoint() { try { localStorage.removeItem(RESUME_KEY); } catch (_) {} }
+
+// Called once, as the app opens. True if it took the tiler back to their work.
+function restoreResumePoint() {
+    let snap = null;
+    try { snap = JSON.parse(localStorage.getItem(RESUME_KEY) || "null"); } catch (_) {}
+    clearResumePoint();
+    if (!snap || !RESUME_SCREENS.includes(snap.screen) || Date.now() - (snap.at || 0) > RESUME_MAX_AGE) return false;
+    // Only the same person's work (a form typed before there was any account is theirs too)
+    if (snap.userId && snap.userId !== currentUser?.id) return false;
+    try {
+        if (snap.screen === "screen-new-job") {
+            goNewJob();
+            _applyResumeFields(snap.fields);
+            return true;
+        }
+        if (!snap.jobId || !jobs.some(j => j.id === snap.jobId)) return false;
+        currentJobId = snap.jobId;
+        goJob(snap.jobId);
+        if (snap.screen === "screen-edit-job") {
+            goEditJob();
+            _applyResumeFields(snap.fields);
+        } else if (snap.screen === "screen-quote") {
+            if ((getJob()?.rooms || []).length) goQuote(snap.quoteMode === "invoice" ? "invoice" : undefined);
+        } else if (snap.screen === "screen-room") {
+            const job = getJob();
+            const idx = Number.isInteger(snap.roomIdx) && job.rooms?.[snap.roomIdx] ? snap.roomIdx : null;
+            _resumingWork = true;
+            try { if (idx !== null) goEditRoom(idx); else goAddRoom(); } finally { _resumingWork = false; }
+            setLabourType(snap.labourType || "m2");
+            rmSelectType(snap.surfType || "room", idx !== null);
+            if (snap.niches) { niches = { sh: [], w: [], r: [], ...snap.niches }; ["sh", "w", "r"].forEach(z => { try { renderNiches(z); } catch (_) {} }); }
+            extraSurfaces = Array.isArray(snap.extraSurfaces) ? snap.extraSurfaces : [];
+            wallDeducts   = Array.isArray(snap.wallDeducts)  ? snap.wallDeducts  : [];
+            floorDeducts  = Array.isArray(snap.floorDeducts) ? snap.floorDeducts : [];
+            _applyResumeFields(snap.fields);
+            try { renderExtraSurfaces(); } catch (_) {}
+            try { renderDeducts(); } catch (_) {}
+            try { rmUpdateOptionsBadge(); } catch (_) {}
+            try { rmCalc(); } catch (_) {}
+            if (snap.section) { try { toggleCollapse(snap.section); } catch (_) {} }
+        }
+        return true;
+    } catch (e) {
+        console.warn("Couldn't go back to the last screen:", e.message);
+        return false;
+    }
+}
+// Note where they are whenever the app goes into the background (the phone may close it there)
+document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") { try { saveResumePoint(); } catch (_) {} }
+});
+window.addEventListener("pagehide", () => { try { saveResumePoint(); } catch (_) {} });
+
+/* ================================================================
+   SAMPLE DATA — optional since Dec 2026. Nothing is added on its own any more:
+   "Try with sample data" (blank estimate form, empty Jobs list, Settings) adds one
+   worked example the first time and reopens that same one after. Sample records are
+   job.isDemo, labelled Sample, and kept out of every figure, export and send (as
+   the old seeded demo jobs always were). Remove sample data deletes only those.
+   Accounts seeded before this still have their two old demo jobs; they're Sample too.
+================================================================ */
+/* ================================================================
+   FIRST ESTIMATE, MADE EASY (Dec 2026)
+   Until a tiler has sent their first (real) estimate: no analytics question in the way, only
+   the customer's name to fill in (the rest under More details), no room name needed, Next /
+   Save Room always on screen, saving the first room goes straight to the finished estimate
+   with one big Send button, and Send asks for the business name if it's missing so the
+   customer never sees "Your Tiling Company".
+================================================================ */
+function firstEstimateStillToSend() {
+    if (typeof isDemoAccount === "function" && isDemoAccount()) return false;
+    return !getRealJobs().some(j => j.quoteSentAt);
+}
+// Open More details on the New Job form whenever something in it has been filled
+// (Paste from message, 📍, a saved customer, coming back to a half-typed form).
+function syncNewJobMore() {
+    const more = document.getElementById("nj-more");
+    if (!more || more.open) return;
+    const filled = ["nj-email", "nj-address", "nj-city", "nj-desc"].some(id => (document.getElementById(id)?.value || "").trim())
+        || !!document.getElementById("nj-worktype")?.value;
+    if (filled) more.open = true;
+}
+["click", "change", "input"].forEach(ev => document.addEventListener(ev, e => {
+    if (e.target?.closest?.("#screen-new-job, #paste-extract-modal, [id*='saved-customer'], [id*='paste']")) setTimeout(syncNewJobMore, 250);
+}, true));
+
+// "Kitchen floor" etc when no name's given: Floor, Walls, Shower or Room, numbered if already used
+function defaultRoomName(job) {
+    const base = { floor: "Floor", wall: "Walls", shower: "Shower" }[currentSurfType] || "Room";
+    const used = new Set((job?.rooms || []).filter((_, i) => i !== currentRoomIdx).map(r => (r.name || "").trim().toLowerCase()));
+    if (!used.has(base.toLowerCase())) return base;
+    let n = 2;
+    while (used.has(`${base} ${n}`.toLowerCase())) n++;
+    return `${base} ${n}`;
+}
+
+// The big Send button on the estimate, until this estimate has gone
+function syncQuoteSendBar() {
+    const bar = document.getElementById("quote-send-bar");
+    if (!bar) return;
+    const j = getJob();
+    const showBar = !!j && quoteScreenMode !== "invoice" && !j.quoteSentAt;
+    bar.style.display = showBar ? "flex" : "none";
+}
+
+// Send asks for the business name the first time if it's not set
+function askBusinessNameThen(next) {
+    if ((settings.companyName || "").trim() || isDemoAccount()) { next(); return; }
+    document.getElementById("biz-name-sheet")?.remove();
+    const sheet = document.createElement("div");
+    sheet.id = "biz-name-sheet";
+    sheet.style.cssText = "position:fixed;inset:0;z-index:99995;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;";
+    sheet.innerHTML = `<div style="width:100%;background:var(--surface);border-radius:18px 18px 0 0;padding:20px 18px calc(env(safe-area-inset-bottom,0px) + 18px);box-sizing:border-box;">
+        <div style="font-size:18px;font-weight:800;color:var(--ink);margin-bottom:6px;">Your business name</div>
+        <div style="font-size:14px;color:var(--muted);line-height:1.5;margin-bottom:12px;">It goes at the top of the estimate your customer sees. You can add your logo and details later in Settings.</div>
+        <input id="biz-name-input" type="text" maxlength="80" autocomplete="organization" placeholder="e.g. Smith Tiling" style="width:100%;box-sizing:border-box;margin-bottom:12px;font-size:16px;">
+        <button type="button" id="biz-name-go" class="btn-primary" style="width:100%;padding:14px;font-size:16px;margin-bottom:8px;">Continue</button>
+        <button type="button" id="biz-name-cancel" class="btn-secondary" style="width:100%;padding:12px;">Cancel</button></div>`;
+    document.body.appendChild(sheet);
+    const input = sheet.querySelector("#biz-name-input");
+    setTimeout(() => input.focus(), 50);
+    const go = () => {
+        const v = input.value.trim();
+        if (!v) { input.focus(); input.style.borderColor = "var(--red)"; return; }
+        settings.companyName = v;
+        portfolioSaveSettings();
+        try { TQA.track("business_name_set", { where: "first_send" }); } catch (_) {}
+        sheet.remove();
+        try { renderQuote(); } catch (_) {}
+        next();
+    };
+    sheet.querySelector("#biz-name-go").onclick = go;
+    input.addEventListener("keydown", e => { if (e.key === "Enter") go(); });
+    sheet.querySelector("#biz-name-cancel").onclick = () => sheet.remove();
+    sheet.addEventListener("click", e => { if (e.target === sheet) sheet.remove(); });
+}
+
+function findSampleJob() {
+    return jobs.find(j => j.isDemo && j.demoKind === "complete") || jobs.find(j => j.isDemo) || null;
+}
+async function trySampleData() {
+    if (!(await ensureAccount())) return;
+    let sample = findSampleJob();
+    if (!sample) {
+        sample = buildDemoJobComplete();
+        jobs.unshift(sample);
+        saveAll();
+        try { TQA.track("sample_data_added", {}); } catch (_) {}
+    }
+    try { TQA.feature("sample_data"); } catch (_) {}
+    currentJobId = sample.id;
+    goJob(sample.id);
+}
+function renderSampleDataSetting() {
+    const el = document.getElementById("sample-data-setting");
+    if (!el) return;
+    // The website demo account is a showcase already; no sample controls there
+    const demo = typeof isDemoAccount === "function" && isDemoAccount();
+    el.parentElement.style.display = demo ? "none" : "";
+    if (demo) return;
+    const n = jobs.filter(j => j.isDemo).length;
+    el.innerHTML = n
+        ? `<div style="font-size:13px;color:var(--muted);margin-bottom:10px;">You have ${n} sample estimate${n === 1 ? "" : "s"}. Removing ${n === 1 ? "it" : "them"} doesn't touch your own work.</div>
+           <button type="button" id="settings-remove-sample" onclick="deleteDemoJobs(true)" class="btn-secondary" style="width:100%;">🗑 Remove sample data</button>`
+        : `<div style="font-size:13px;color:var(--muted);margin-bottom:10px;">See a finished example estimate. It's labelled Sample and you can remove it any time.</div>
+           <button type="button" id="settings-try-sample" onclick="trySampleData()" class="btn-secondary" style="width:100%;">Try with sample data</button>`;
+}
+// "Create estimate" stays on screen while looking round the sample (job, estimate, room editor)
+function syncSampleCreateButton(screenId) {
+    const btn = document.getElementById("sample-create-fab");
+    if (!btn) return;
+    const onSample = ["screen-job", "screen-quote", "screen-room"].includes(screenId) && !!getJob()?.isDemo;
+    // On the sample job the banner already has Create estimate at the top: the floating one takes
+    // over once that's scrolled out of sight, so the two never show together or cover the top.
+    const bannerBtn = screenId === "screen-job" ? document.getElementById("sample-banner-create") : null;
+    _sampleBannerBtnVisible = !!bannerBtn && _sampleBannerBtnVisible;
+    btn.style.display = onSample && !_sampleBannerBtnVisible ? "flex" : "none";
+    document.body.classList.toggle("sample-fab-on", onSample);
+    if (bannerBtn && "IntersectionObserver" in window) {
+        if (_sampleBannerObserver) _sampleBannerObserver.disconnect();
+        _sampleBannerObserver = new IntersectionObserver(entries => {
+            _sampleBannerBtnVisible = entries.some(e => e.isIntersecting);
+            const stillOnSample = _currentScreen === "screen-job" && !!getJob()?.isDemo;
+            btn.style.display = stillOnSample && !_sampleBannerBtnVisible ? "flex" : "none";
+        });
+        _sampleBannerObserver.observe(bannerBtn);
+    }
+}
+let _sampleBannerObserver = null, _sampleBannerBtnVisible = false;
+
+/* ================================================================
+   DEMO (SAMPLE) JOBS — built by trySampleData() above. Before Dec 2026 two were
+   seeded into every new account automatically; that's stopped.
 ================================================================ */
 function isRealJob(j) { return !j || !j.isDemo; }
 function getRealJobs() { return jobs.filter(isRealJob); }
@@ -5888,13 +6284,13 @@ function buildDemoJobComplete() {
         id:           uid(),
         isDemo:       true,
         demoKind:     "complete",
-        customerName: "Demo Job (worked example)",
+        customerName: "Sample customer",
         phone:        "07700 900123",
         email:        "demo@example.com",
         address:      "12 Sample Street",
         city:         "Demo City",
         postcode:     "DE1 1MO",
-        description:  "A finished example — have a look around, nothing here is real.",
+        description:  "Sample estimate — a worked example. Have a look around, nothing here is real.",
         status:       "quoted",
         tileSupply:   "contractor",
         areaMeta:     null,
@@ -5957,30 +6353,13 @@ function buildDemoJobPartial() {
     };
 }
 
-// Called once jobs have finished loading, both for a brand-new signup and
-// for an existing account that has never had a single real job. Idempotent —
-// settings.demoJobsSeeded flips permanently once seeded, cloud-synced via
-// saveSettingsLocal/_syncToCloud like every other setting.
-function seedDemoJobsIfNeeded() {
-    if (!currentUser || settings.demoJobsSeeded) return false;
-    if (jobs.length > 0) {
-        // Already has real jobs (or somehow already has demo jobs) — nothing
-        // to seed, just make sure we never revisit this check again.
-        settings.demoJobsSeeded = true;
-        saveSettingsLocal();
-        return false;
-    }
-    jobs.push(buildDemoJobComplete(), buildDemoJobPartial());
-    settings.demoJobsSeeded = true;
-    saveSettingsLocal();
-    saveAll();
-    return true;
-}
-
 function _demoDismissKey(name) { return `tileiq-${name}-${currentUser?.id || "anon"}`; }
 
-function deleteDemoJobs() {
-    if (!confirm("Delete both demo jobs? This can't be undone.")) return;
+// Removes every sample record (job.isDemo) and nothing else. fromSettings: stay on Settings.
+function deleteDemoJobs(fromSettings) {
+    const n = jobs.filter(j => j.isDemo).length;
+    if (!n) return;
+    if (!confirm("Remove the sample data? Your own estimates, customers and settings aren't touched.")) return;
     const demoIds = jobs.filter(j => j.isDemo).map(j => j.id);
     jobs = jobs.filter(isRealJob);
     saveAll();
@@ -6002,8 +6381,10 @@ function deleteDemoJobs() {
             }).catch(e => console.error("deleteDemoJobs Supabase error:", e));
         });
     }
+    try { TQA.track("sample_data_removed", { count: n }); } catch (_) {}
     renderDashboard();
     renderHomeScreen();
+    if (fromSettings === true) { renderSampleDataSetting(); return; }
     goDashboard();
 }
 
@@ -6042,15 +6423,19 @@ function renderDemoJobUI(job) {
         return;
     }
 
-    // Permanent banner — always shown on a demo job. "Delete demo jobs" only
-    // once there's at least one real job, so it never leaves someone stuck
-    // with an empty Jobs list before they've tried the real thing.
-    const canDelete = getRealJobs().length > 0;
+    // Permanent banner on every sample record: what it is, Create estimate, Remove sample data
     banner.style.display = "block";
+    if (_currentScreen === "screen-job") setTimeout(() => { try { syncSampleCreateButton(_currentScreen); } catch (_) {} }, 0);
     banner.innerHTML = `
-        <div style="background:linear-gradient(135deg,#1e3a8a,#1e40af);border-radius:12px;padding:12px 14px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-            <div style="font-size:13px;font-weight:700;color:#dbeafe;">🎓 DEMO JOB — Have a play. You can't break anything.</div>
-            ${canDelete ? `<button onclick="deleteDemoJobs()" style="background:rgba(255,255,255,.15);color:#dbeafe;border:1px solid rgba(255,255,255,.3);border-radius:8px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">🗑 Delete demo jobs</button>` : ""}
+        <div style="background:linear-gradient(135deg,#1e3a8a,#1e40af);border-radius:12px;padding:12px 14px;margin-bottom:12px;">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
+                <span class="sample-badge">Sample</span>
+                <span style="font-size:13px;font-weight:700;color:#dbeafe;">A worked example. Have a play, you can't break anything.</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" id="sample-banner-create" onclick="goNewJob()" class="btn-primary" style="flex:1;min-width:140px;">➕ Create estimate</button>
+                <button type="button" id="sample-banner-remove" onclick="deleteDemoJobs()" style="flex:1;min-width:140px;background:rgba(255,255,255,.15);color:#dbeafe;border:1px solid rgba(255,255,255,.3);border-radius:8px;padding:8px 12px;font-size:13px;font-weight:700;cursor:pointer;">🗑 Remove sample data</button>
+            </div>
         </div>`;
 
     // The tour cards and the "add the tiling work" prompts are help popups (see SHOW_HELP_POPUPS);
@@ -9600,7 +9985,7 @@ function updateRoomFloorTileType() {
 }
 
 function goAddRoom() {
-    TQA.estimateStarted();
+    if (!_resumingWork) TQA.estimateStarted();
     currentRoomIdx    = null;
     currentSurfType   = "room";
     currentLabourType = "m2";
@@ -12133,8 +12518,8 @@ function rmCalc() {
 
 /* ─── SAVE ROOM ─── */
 function saveRoom() {
-    const name = document.getElementById("rm-name").value.trim();
-    if (!name) { alert("Please enter a room name."); return; }
+    // Room name is optional: "Floor", "Walls", "Shower" or "Room" (numbered) if it's left empty
+    const name = document.getElementById("rm-name").value.trim() || defaultRoomName(getJob());
 
     const surfaces = buildSurfaces();
     if (!surfaces) { alert("Please fill in the measurements."); return; }
@@ -12247,6 +12632,12 @@ function saveRoom() {
     saveAll();
     if (wasNewRoom) TQA.estimateCompleted(currentSurfType, j);
     renderJobView();
+    // A tiler's very first estimate: straight to it, ready to send (Back goes to the job as usual)
+    if (wasNewRoom && j.rooms.length === 1 && !j.isDemo && !j.quoteSentAt && firstEstimateStillToSend()) {
+        goJob();
+        goQuote();
+        return;
+    }
     goJob();
 }
 
@@ -13240,6 +13631,7 @@ function goSettings() {
     settingsTab("profile"); // always open on profile tab
     try { TesterFeedback.renderSettings(); } catch (_) {}
     try { PartnerCode.renderSettings(); } catch (_) {}
+    try { renderStartScreenSetting(); } catch (_) {}
     const s = settings;
     updateGCalButton();
     document.getElementById("set-ai-receptionist").checked = s.aiReceptionistEnabled || false;
@@ -14001,6 +14393,7 @@ function goQuote(mode) {
     updateAccountingSection();
     renderJobQuoteStatusBar();
     renderInvoiceStatusBar();
+    syncQuoteSendBar();
     const j2 = getJob();
     if (j2?.quoteToken) setTimeout(() => fetchQuoteResponse(j2.quoteToken).then(r => { if (r && r.status !== j2.quoteStatus) { TQA.quoteResponse(j2, r.status, r.responded_at); j2.quoteStatus = r.status; j2.quoteRespondedAt = r.responded_at; saveAll(); renderJobQuoteStatusBar(); renderDashboard(); } }), 500);
 }
@@ -14659,7 +15052,7 @@ async function completeOnboardingPermissions() {
     finishOnboardingPermissions();
 }
 function skipOnboardingPermissions() { TQA.onboarding("skipped"); finishOnboardingPermissions(); }
-function finishOnboardingPermissions() { show("screen-home"); }
+function finishOnboardingPermissions() { goStartScreen(); }
 
 function showPushBanner(title, body, data) {
     const existing = document.getElementById("push-banner");
@@ -16855,7 +17248,7 @@ function openPaymentSheet(jobId, opts) {
     opts = opts || {};
     const j = jobs.find(x => x.id === jobId);
     if (!j) return;
-    if (j.isDemo) { alert("This is a demo job — payments can only be recorded on your real jobs."); return; }
+    if (j.isDemo) { alert("This is a sample estimate — payments can only be recorded on your own jobs."); return; }
     closePaymentSheet();
     const editing = opts.editId ? FinStore.get(opts.editId) : null;
     const isRefund = editing ? editing.kind === "refund" : !!opts.refund;
@@ -17339,7 +17732,7 @@ function finEstimatedMaterialLines(j) {
 function openMaterialPurchaseSheet(jobId) {
     const j = jobs.find(x => x.id === jobId);
     if (!j) return;
-    if (j.isDemo) { alert("This is a demo job — purchases can only be recorded on your real jobs."); return; }
+    if (j.isDemo) { alert("This is a sample estimate — purchases can only be recorded on your own jobs."); return; }
     closeExpenseSheet();
     const lines = finEstimatedMaterialLines(j).concat([{ item: "Other", est: "" }]);
     const today = FinCore.localDate();
@@ -17569,7 +17962,7 @@ function openExpenseSheet(opts) {
     const inbox = !editing && opts.inbox ? opts.inbox : null;      // an emailed receipt being checked
     const jobId = editing ? editing.job_id : (opts.jobId || null);
     const job = jobId ? jobs.find(x => x.id === jobId) : null;
-    if (job && job.isDemo) { alert("This is a demo job — costs can only be added to your real jobs."); return; }
+    if (job && job.isDemo) { alert("This is a sample estimate — costs can only be added to your own jobs."); return; }
     closeExpenseSheet();
     const today = FinCore.localDate();
     const v = editing || { id: finNewId(), category: null, spent_on: today, payment_method: "card", business_use_pct: 100, vat_treatment: "unknown", vat_pence: 0,
@@ -17913,7 +18306,7 @@ async function finSaveExpenseSheet() {
     const jobId = val("fin-exp-job") || null;
     if (!jobId && sheet._needsJob) return fail("Choose the job this was for.");
     const job = jobId ? jobs.find(x => x.id === jobId) : null;
-    if (job && job.isDemo) return fail("Costs can't go on a demo job.");
+    if (job && job.isDemo) return fail("Costs can't go on a sample estimate.");
     const method = document.querySelector("#fin-expense-sheet input[name=fin-exp-method]:checked")?.value || "card";
     const supplier = val("fin-exp-supplier");
 
@@ -18504,6 +18897,7 @@ function closeQuotePreview() {
 async function sendQuote() {
     const j = getJob();
     if (!j) return;
+    if (!(settings.companyName || "").trim() && !j.isDemo && !isDemoAccount()) { askBusinessNameThen(() => sendQuote()); return; }
     if (!(await requireSend(j, "quote"))) return;
     getQuoteToken(j);
     const url = await buildQuoteUrl(j);
@@ -18654,6 +19048,7 @@ function _markQuoteSent(j, method) {
     renderQuoteStatusBar();
     renderJobQuoteStatusBar();
     renderDashboard();
+    syncQuoteSendBar();
 }
 
 async function buildQuoteUrl(j) {
@@ -18899,18 +19294,23 @@ function syncSignInScreen() {
 }
 
 // Guest mode: an anonymous Supabase account, signed in like any other (completeOAuthSignIn)
+// Also used by ensureAccount() (opts.landing false) to make the guest account in the background
+// the first time a new user saves something from Add new estimate.
+async function startGuestSession(opts = {}) {
+    const r = await fetch(`${SB_URL}/auth/v1/signup`, {
+        method: "POST", headers: { "Content-Type": "application/json", "apikey": SB_KEY },
+        body: JSON.stringify({ data: {} })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.access_token) throw new Error(j.msg || j.message || j.error_description || ("Error " + r.status));
+    await completeOAuthSignIn(j.access_token, j.refresh_token, j.expires_in, opts);
+}
 async function guestSignIn() {
     const btn = document.getElementById("si-guest"), label = document.getElementById("si-guest-title");
     if (btn) btn.disabled = true;
     if (label) label.textContent = "Getting things ready…";
     try {
-        const r = await fetch(`${SB_URL}/auth/v1/signup`, {
-            method: "POST", headers: { "Content-Type": "application/json", "apikey": SB_KEY },
-            body: JSON.stringify({ data: {} })
-        });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok || !j.access_token) throw new Error(j.msg || j.message || j.error_description || ("Error " + r.status));
-        await completeOAuthSignIn(j.access_token, j.refresh_token, j.expires_in);
+        await startGuestSession();
     } catch (e) {
         alert("Couldn't start without an account just now (" + (e.message || "network error") + "). You can create a free account instead.");
     } finally {
