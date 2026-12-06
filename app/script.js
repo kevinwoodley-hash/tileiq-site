@@ -665,7 +665,7 @@ const TQA = (() => {
         el.id = "tqa-consent";
         el.style.cssText = "position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:99990;background:#111418;color:#f4f7f8;border:1px solid #2a3138;border-radius:16px;padding:16px;box-shadow:0 18px 50px rgba(0,0,0,.5);font-size:14px;line-height:1.5;";
         el.innerHTML = `<div style="font-weight:800;font-size:15px;margin-bottom:6px;">Help make TileIQ easier to use?</div>
-            <div style="color:#b9c2c8;margin-bottom:12px;">Share how you use the app with TileIQ: which screens and features you use, where you stop, and screen recordings with all text, typing and photos hidden (via PostHog and Google Analytics). It's linked to your account so we can see what's confusing. Never your customers, quotes or prices. You can change this any time in Settings.</div>
+            <div style="color:#b9c2c8;margin-bottom:12px;">Share how you use the app with TileIQ: which screens and features you use, where you stop, and screen recordings with all text, typing and photos hidden (via PostHog and Google Analytics). It's linked to your account so we can see what's confusing. Never your customers, estimates or prices. You can change this any time in Settings.</div>
             <div style="display:flex;gap:8px;">
                 <button type="button" data-v="granted" style="flex:1;border:0;border-radius:10px;padding:12px;font-size:14px;font-weight:700;background:#e6af2e;color:#111418;">Allow</button>
                 <button type="button" data-v="denied" style="flex:1;border:0;border-radius:10px;padding:12px;font-size:14px;font-weight:700;background:#e6af2e;color:#111418;">No thanks</button>
@@ -1157,7 +1157,7 @@ const TesterFeedback = (() => {
                     <ul style="margin:0 0 14px;padding-left:18px;color:var(--muted);">
                         <li>Now and then, straight after you use a feature, you'll get one quick question. One tap, plus a comment if you want.</li>
                         <li>No more than ${Number(config().max_per_week ?? 2)} a week. You can close any question.</li>
-                        <li>Your answers are linked to your account so Kevin can follow up. Never your customers, quotes or prices.</li>
+                        <li>Your answers are linked to your account so Kevin can follow up. Never your customers, estimates or prices.</li>
                         <li>Leave whenever you like: Settings → Help Improve TileIQ.</li>
                     </ul>
                     <div style="display:flex;gap:8px;"><button type="button" data-a="close" style="${PLAIN}flex:1;">Not now</button>
@@ -1612,16 +1612,16 @@ const StartHere = (() => {
     const onJob  = n => screen() === "screen-job" && getJob()?.customerName === n;
     const openJob = (n, then) => { const j = byName(n); if (!j) return; goJob(j.id); if (then) setTimeout(then, 350); };
     const TRACKS = {
-        quoting: { title: "Build a quote in 2 minutes", items: [
+        quoting: { title: "Build an estimate in 2 minutes", items: [
             { text: "Open <b>Paul Anderson</b>, the new enquiry", done: () => onJob("Paul Anderson"), go: () => openJob("Paul Anderson") },
             { text: "Add a room: try <b>Floor only</b>, 3 m × 2 m, pick a tile and save", done: () => (byName("Paul Anderson")?.rooms || []).length > 0, go: () => openJob("Paul Anderson", goAddRoom) },
             // No room yet → the quote screen would only alert "add a room first", so start there instead
-            { text: "Open the <b>quote</b>: materials, labour and total", done: () => screen() === "screen-quote" && getJob()?.customerName === "Paul Anderson", go: () => openJob("Paul Anderson", (byName("Paul Anderson")?.rooms || []).length ? goQuote : goAddRoom) },
+            { text: "Open the <b>estimate</b>: materials, labour and total", done: () => screen() === "screen-quote" && getJob()?.customerName === "Paul Anderson", go: () => openJob("Paul Anderson", (byName("Paul Anderson")?.rooms || []).length ? goQuote : goAddRoom) },
         ]},
         admin: { title: "Your office, in your pocket", items: [
-            { text: "Open <b>Emma Wilson</b>: her quote's been accepted", done: () => onJob("Emma Wilson"), go: () => openJob("Emma Wilson") },
+            { text: "Open <b>Emma Wilson</b>: her estimate's been accepted", done: () => onJob("Emma Wilson"), go: () => openJob("Emma Wilson") },
             { text: "Book her in: tap <b>Schedule Job</b> and pick dates", done: () => !!byName("Emma Wilson")?.jobStartDate, go: () => openJob("Emma Wilson", () => typeof showScheduleSheet === "function" && showScheduleSheet()) },
-            { text: "Turn <b>David Harris</b>'s quote into an <b>invoice</b>", done: () => !!document.getElementById("send-invoice-sheet") && getJob()?.customerName === "David Harris", go: () => openJob("David Harris", goQuote) },
+            { text: "Turn <b>David Harris</b>'s estimate into an <b>invoice</b>", done: () => !!document.getElementById("send-invoice-sheet") && getJob()?.customerName === "David Harris", go: () => openJob("David Harris", goQuote) },
             { text: "Check the <b>Calendar</b>", done: () => screen() === "screen-calendar", go: () => goCalendar() },
         ]},
         reviews: { title: "Google reviews on autopilot", note: "Nothing is emailed from the demo.", items: [
@@ -1634,7 +1634,7 @@ const StartHere = (() => {
             { text: "Find <b>Job Photos</b> and <b>Create Social Post</b> on the job", manual: true, go: () => openJob("James Fletcher") },
         ]},
         full: { title: "The whole job, one app", items: [
-            { text: "<b>Helen Martin</b>: open her quote", done: () => screen() === "screen-quote" && getJob()?.customerName === "Helen Martin", go: () => openJob("Helen Martin", goQuote) },
+            { text: "<b>Helen Martin</b>: open her estimate", done: () => screen() === "screen-quote" && getJob()?.customerName === "Helen Martin", go: () => openJob("Helen Martin", goQuote) },
             { text: "<b>Emma Wilson</b>: book her job in", done: () => !!byName("Emma Wilson")?.jobStartDate, go: () => openJob("Emma Wilson", () => typeof showScheduleSheet === "function" && showScheduleSheet()) },
             { text: "Check the <b>Calendar</b>", done: () => screen() === "screen-calendar", go: () => goCalendar() },
             { text: "<b>James Fletcher</b>: finished, invoiced and paid", done: () => onJob("James Fletcher"), go: () => openJob("James Fletcher") },
@@ -1900,7 +1900,7 @@ function statusBadge(s) {
     const cfg = {
         enquiry:     { cls: "badge-enquiry",   label: "Enquiry",     bg: "#1e3a5f", color: "#93c5fd" },
         surveyed:    { cls: "badge-surveyed",  label: "Surveyed",    bg: "#1e3a5f", color: "#a5b4fc" },
-        quoted:      { cls: "badge-quoted",    label: "Quoted",      bg: "#1c3a5e", color: "#7dd3fc" },
+        quoted:      { cls: "badge-quoted",    label: "Estimate Sent", bg: "#1c3a5e", color: "#7dd3fc" },
         accepted:    { cls: "badge-accepted",  label: "Accepted",    bg: "#065f46", color: "#6ee7b7" },
         scheduled:   { cls: "badge-scheduled", label: "Scheduled",   bg: "#1e3a5f", color: "#fcd34d" },
         in_progress: { cls: "badge-progress",  label: "In Progress", bg: "#78350f", color: "#fde68a" },
@@ -2631,7 +2631,7 @@ async function authSignUp() {
 }
 
 async function authSignOut() {
-    if (isGuest() && !confirm("You're using TileIQ as a guest.\n\nIf you sign out now you won't be able to get back to your jobs and quotes. Create a free account first to keep them (Home → Create your free account).\n\nSign out anyway?")) return;
+    if (isGuest() && !confirm("You're using TileIQ as a guest.\n\nIf you sign out now you won't be able to get back to your jobs and estimates. Create a free account first to keep them (Home → Create your free account).\n\nSign out anyway?")) return;
     // Force sync any pending changes before clearing state
     if (currentUser && jobs.length) {
         clearTimeout(_syncTimer);
@@ -3007,7 +3007,7 @@ function initDomainVerifyUI() {
             if (removeRow) removeRow.style.display = "block";
         } else if (settings.domainStatus === "verified") {
             if (statusBadge) statusBadge.innerHTML = `<span style="background:#065f46;color:#6ee7b7;padding:3px 8px;border-radius:6px;">✅ Verified</span>`;
-            if (verifiedInfo) { verifiedInfo.style.display = "block"; verifiedInfo.textContent = `✅ Quotes sent from: ${settings.companyEmail || "your company email"} via ${settings.verifiedDomain}`; }
+            if (verifiedInfo) { verifiedInfo.style.display = "block"; verifiedInfo.textContent = `✅ Estimates sent from: ${settings.companyEmail || "your company email"} via ${settings.verifiedDomain}`; }
             if (checkRow)  checkRow.style.display  = "none";
             if (removeRow) removeRow.style.display = "block";
             if (dnsRecords) dnsRecords.style.display = "none";
@@ -3083,7 +3083,7 @@ async function startDomainVerification() {
         settings.domainDnsRecords = data.records;
         saveSettingsLocal();
         if (settings.domainStatus === "verified") {
-            if (msgEl) { msgEl.style.color = "#10b981"; msgEl.textContent = "✅ Domain already verified! Quotes will send from your domain."; }
+            if (msgEl) { msgEl.style.color = "#10b981"; msgEl.textContent = "✅ Domain already verified! Estimates will send from your domain."; }
         } else {
             if (msgEl) { msgEl.style.color = "#f59e0b"; msgEl.textContent = "DNS records generated — add them to your registrar, then tap Check Status."; }
         }
@@ -3116,7 +3116,7 @@ async function checkDomainVerification() {
         if (data.status === "verified") {
             settings.domainStatus = "verified";
             saveSettingsLocal();
-            if (msgEl) { msgEl.style.color = "#10b981"; msgEl.textContent = "✅ Domain verified! Quotes will now send from your domain."; }
+            if (msgEl) { msgEl.style.color = "#10b981"; msgEl.textContent = "✅ Domain verified! Estimates will now send from your domain."; }
             initDomainVerifyUI();
         } else {
             // Save recovered records even if not verified yet
@@ -3132,7 +3132,7 @@ async function checkDomainVerification() {
 
 async function removeDomain() {
     if (demoBlocked("Changing your email domain")) return;
-    if (!confirm("Remove domain verification? Quotes will revert to sending from quotes@tileiq.app.")) return;
+    if (!confirm("Remove domain verification? Estimates will revert to sending from quotes@tileiq.app.")) return;
     if (settings.domainId) {
         fetch(TILEIQ_WORKER_URL, {
             method: "POST",
@@ -4469,7 +4469,7 @@ function deleteCustomer(id) {
     const customer = getSavedCustomers().find(c => String(c.id) === String(id));
     const linked = jobsForCustomer(customer);
     if (linked.length) {
-        const word = settings?.docType === "estimate" ? "estimate" : "quote";
+        const word = "estimate";
         const n = linked.length;
         const sent = linked.filter(j => j.quoteToken).length;
         const paid = linked.reduce((t, j) => t + FinStore.forJob(j.id).filter(p => p.status !== "void").length
@@ -4501,7 +4501,7 @@ const TIP_CARD_CONTENT = {
     jobs:      { title: "Your jobs, all in one place", body: "Every job lives here from first enquiry to final invoice — filter by status and see what needs your attention." },
     customers: { title: "Save time on repeat customers", body: "Store customer details once, then reuse them for future jobs — no retyping names, addresses or phone numbers." },
     calendar:  { title: "Plan your week", body: "See scheduled jobs at a glance, and tap any day to see what's on." },
-    settings:  { title: "Set up your business", body: "Add your logo, default pricing and company details here so every quote and invoice looks professional." }
+    settings:  { title: "Set up your business", body: "Add your logo, default pricing and company details here so every estimate and invoice looks professional." }
 };
 
 function _tipDismissedKey() { return `tileiq-tips-dismissed-${currentUser?.id || "anon"}`; }
@@ -4569,17 +4569,17 @@ function renderYourDay() {
 
     const lines = [];
     if (needSending.length) lines.push({
-        icon: "🔴", text: `${needSending.length} quote${needSending.length !== 1 ? "s" : ""} need${needSending.length === 1 ? "s" : ""} sending`,
+        icon: "🔴", text: `${needSending.length} estimate${needSending.length !== 1 ? "s" : ""} need${needSending.length === 1 ? "s" : ""} sending`,
         action: () => { document.getElementById("jobs-quote-filter").value = ""; goDashboard(); }
     });
     if (needChasing.length) lines.push({
-        icon: "🟠", text: `${needChasing.length} quote${needChasing.length !== 1 ? "s" : ""} need${needChasing.length === 1 ? "s" : ""} following up`,
+        icon: "🟠", text: `${needChasing.length} estimate${needChasing.length !== 1 ? "s" : ""} need${needChasing.length === 1 ? "s" : ""} following up`,
         action: () => { document.getElementById("jobs-quote-filter").value = ""; goDashboard(); }
     });
     if (needBooking.length) lines.push({
         icon: "✅", text: needBooking.length === 1
-            ? `${needBooking[0].customerName || "1 job"}'s quote accepted, needs booking in`
-            : `${needBooking.length} quotes accepted, need booking in`,
+            ? `${needBooking[0].customerName || "1 job"}'s estimate accepted, needs booking in`
+            : `${needBooking.length} estimates accepted, need booking in`,
         action: needBooking.length === 1
             ? () => goJob(needBooking[0].id)
             : () => { document.getElementById("jobs-quote-filter").value = "accepted"; goDashboard(); }
@@ -4601,7 +4601,7 @@ function renderYourDay() {
         action: () => { document.getElementById("jobs-quote-filter").value = "needs_invoicing"; goDashboard(); }
     });
     if (staleEnquiries.length) lines.push({
-        icon: "❄️", text: `${staleEnquiries.length} enquir${staleEnquiries.length !== 1 ? "ies" : "y"} going cold, no quote sent yet`,
+        icon: "❄️", text: `${staleEnquiries.length} enquir${staleEnquiries.length !== 1 ? "ies" : "y"} going cold, no estimate sent yet`,
         action: () => { document.getElementById("jobs-quote-filter").value = ""; goDashboard(); }
     });
     if (noReview.length) lines.push({
@@ -4691,12 +4691,12 @@ function renderHomeScreen() {
             const grace = inFreePlanGrace();
             const guestLine = isGuest() ? `<div onclick="showCreateAccountSheet(false)" style="font-size:12px;color:var(--text-muted);margin-top:6px;cursor:pointer;">👤 Using TileIQ as a guest · <span style="color:#f59e0b;font-weight:700;text-decoration:underline;">Create your free account</span> to keep your work safe</div>` : "";
             tierEl.innerHTML = grace
-                ? `<div style="font-size:12px;color:#f59e0b;font-weight:700;">From 31 October, sending more than one quote needs a subscription (30 days free to start).</div>
+                ? `<div style="font-size:12px;color:#f59e0b;font-weight:700;">From 31 October, sending more than one estimate needs a subscription (30 days free to start).</div>
                    <div onclick="showPaywall('free_plan_notice')" style="font-size:12px;color:#f59e0b;margin-top:4px;text-decoration:underline;cursor:pointer;">Start your free trial now →</div>`
                 : (left > 0
-                    ? `<span style="background:var(--surface);border:1px solid var(--border);color:var(--ink);font-size:11px;font-weight:700;padding:4px 12px;border-radius:99px;">🎁 Unlimited free quotes · ${left} day${left !== 1 ? "s" : ""} left</span>`
+                    ? `<span style="background:var(--surface);border:1px solid var(--border);color:var(--ink);font-size:11px;font-weight:700;padding:4px 12px;border-radius:99px;">🎁 Unlimited free estimates · ${left} day${left !== 1 ? "s" : ""} left</span>`
                     : `<span style="background:var(--surface);border:1px solid var(--border);color:var(--ink);font-size:11px;font-weight:700;padding:4px 12px;border-radius:99px;">Free plan</span>
-                       <div onclick="isGuest() ? showCreateAccountSheet(true) : showPaywall('free_limit')" style="font-size:12px;color:#f59e0b;font-weight:700;margin-top:6px;text-decoration:underline;cursor:pointer;">Start your 30-day free trial to send more quotes →</div>`)
+                       <div onclick="isGuest() ? showCreateAccountSheet(true) : showPaywall('free_limit')" style="font-size:12px;color:#f59e0b;font-weight:700;margin-top:6px;text-decoration:underline;cursor:pointer;">Start your 30-day free trial to send more estimates →</div>`)
                 + guestLine;
         }
     }
@@ -4895,7 +4895,7 @@ function renderReminders() {
     banner.innerHTML = `
         <div style="background:#78350f;border-radius:10px;padding:12px 14px;">
             <div style="font-weight:700;color:#fde68a;font-size:14px;margin-bottom:8px;">
-                ⏰ ${overdue.length} quote${overdue.length !== 1 ? "s" : ""} awaiting response
+                ⏰ ${overdue.length} estimate${overdue.length !== 1 ? "s" : ""} awaiting response
             </div>
             ${overdue.map(j => {
                 const sentAt  = new Date(j.quoteSentAt);
@@ -4919,7 +4919,7 @@ const DASHBOARD_WIDGET_DEFS = [
     { id: "notifications",  title: "Notifications",           icon: "🔔", type: "small" },
     { id: "month_total",    title: "This month, accepted",    icon: "📈", type: "small" },
     { id: "new_requests",   title: "New job requests banner", icon: "📥", type: "wide"  },
-    { id: "chase_up",       title: "Chase up overdue quotes", icon: "⏰", type: "wide"  },
+    { id: "chase_up",       title: "Chase up overdue estimates", icon: "⏰", type: "wide"  },
     { id: "schedule",       title: "This week's schedule",    icon: "🗓", type: "wide"  },
     { id: "lead_sources",   title: "Lead sources",            icon: "🌐", type: "wide"  },
     { id: "money_in_month", title: "Money in this month",     icon: "💷", type: "small", defaultOff: true },
@@ -4977,7 +4977,7 @@ function renderHomeDashboard() {
 
     const overdue = getOverdueQuotes();
     const fmt = n => currencySymbol() + n.toLocaleString(dateLocale(), { minimumFractionDigits: 0, maximumFractionDigits: 0 });
-    const STATUS_LABEL = { enquiry: "Enquiry", surveyed: "Surveyed", quoted: "Quoted", accepted: "Accepted", scheduled: "Scheduled", in_progress: "In progress", complete: "Complete" };
+    const STATUS_LABEL = { enquiry: "Enquiry", surveyed: "Surveyed", quoted: "Estimate Sent", accepted: "Accepted", scheduled: "Scheduled", in_progress: "In progress", complete: "Complete" };
     const STATUS_TEXT  = { enquiry: "#2563eb", surveyed: "#7c3aed", quoted: "#0891b2", accepted: "#059669", scheduled: "#ea580c", in_progress: "#2563eb", complete: "#059669" };
 
     const w = {}; // widget id -> html fragment ("" = enabled but nothing to show right now)
@@ -5023,7 +5023,7 @@ function renderHomeDashboard() {
     if (overdue.length) {
         const now2 = Date.now();
         w.chase_up = `<div style="background:#fff7ed;border-radius:12px;padding:9px 12px;">
-            <div style="font-size:13px;font-weight:700;color:#c2410c;margin-bottom:4px;">⏰ Chase up · ${overdue.length} quote${overdue.length !== 1 ? "s" : ""}</div>
+            <div style="font-size:13px;font-weight:700;color:#c2410c;margin-bottom:4px;">⏰ Chase up · ${overdue.length} estimate${overdue.length !== 1 ? "s" : ""}</div>
             ${overdue.slice(0, 3).map(j => {
                 const sentAt  = new Date(j.quoteSentAt);
                 const daysAgo = Math.floor((now2 - sentAt.getTime()) / 86400000);
@@ -5507,7 +5507,7 @@ function renderDashboard() {
         const stageIdx = STAGE_ORDER.indexOf(j.status || "enquiry");
         const steps = [
             { done: count > 0,                                  label: "Rooms" },
-            { done: hasQuote,                                   label: "Quoted" },
+            { done: hasQuote,                                   label: "Estimate Sent" },
             { done: j.quoteStatus === "accepted",              label: "Accepted" },
             { done: stageIdx >= STAGE_ORDER.indexOf("scheduled"),   label: "Scheduled" },
             { done: stageIdx >= STAGE_ORDER.indexOf("in_progress"),  label: "In Progress" },
@@ -5915,7 +5915,7 @@ function buildDemoJobPartial() {
         address:         "45 Practice Avenue",
         city:            "Demo City",
         postcode:        "DE2 2MO",
-        description:     "Your turn — add the tiling work to finish this quote.",
+        description:     "Your turn — add the tiling work to finish this estimate.",
         status:          "enquiry",
         tileSupply:      "contractor",
         areaMeta:        null,
@@ -5983,7 +5983,7 @@ function deleteDemoJobs() {
 const DEMO_TOUR_STEPS = [
     { anchor: "top",   icon: "📐", text: "See how TileIQ calculates the area." },
     { anchor: "top",   icon: "🧾", text: "Prep, tiling, materials and extras are all kept together." },
-    { anchor: "quote", icon: "👉", text: "Tap here to see the finished quote." }
+    { anchor: "quote", icon: "👉", text: "Tap here to see the finished estimate." }
 ];
 
 function _demoTourStep()      { return parseInt(localStorage.getItem(_demoDismissKey("demo-tour-step")) || "0", 10); }
@@ -6057,7 +6057,7 @@ function renderDemoJobUI(job) {
                 checklist.style.display = "block";
                 checklist.innerHTML = `
                     <div style="background:linear-gradient(135deg,#065f46,#047857);border-radius:12px;padding:14px 16px;margin-top:10px;">
-                        <div style="font-size:14px;font-weight:800;color:#fff;margin-bottom:8px;">Nice. You've just built your first TileIQ quote.</div>
+                        <div style="font-size:14px;font-weight:800;color:#fff;margin-bottom:8px;">Nice. You've just built your first TileIQ estimate.</div>
                         <div onclick="localStorage.setItem('${celebratedKey}','1');goNewJob();" style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;background:rgba(255,255,255,.15);border-radius:8px;padding:10px 12px;">
                             <span style="font-size:14px;font-weight:700;color:#fff;">Now try one of your own</span>
                             <span style="font-size:16px;color:#fff;">→</span>
@@ -6372,15 +6372,15 @@ function renderMessagesCompose(j) {
     const first = String(j.customerName || "").trim().split(/\s+/)[0];
     document.getElementById("messages-compose-name").textContent = first || "your customer";
     document.getElementById("messages-compose-hint").textContent = j.email
-        ? `They'll see it on their quote page and get an email to ${j.email} letting them know.`
-        : "They'll see it on their quote page. There's no email for this customer, so they won't be told — add one on the job to email them.";
+        ? `They'll see it on their estimate page and get an email to ${j.email} letting them know.`
+        : "They'll see it on their estimate page. There's no email for this customer, so they won't be told — add one on the job to email them.";
 }
 // What the tiler is told after sending, from the worker's answer.
 function tilerMessageResult(data, j) {
     const who = esc(String(j?.customerName || "").trim().split(/\s+/)[0] || "Your customer");
     if (data && data.emailed) return { ok: true, text: `✅ Sent. ${who} has been emailed to let them know.` };
-    if (data && data.reason === "no_email") return { ok: false, text: `Sent to their quote page, but there's no email for this customer, so they haven't been told. Add their email on the job, or let them know another way.` };
-    return { ok: false, text: `Sent to their quote page, but the email to let ${who} know didn't go. Let them know another way.` };
+    if (data && data.reason === "no_email") return { ok: false, text: `Sent to their estimate page, but there's no email for this customer, so they haven't been told. Add their email on the job, or let them know another way.` };
+    return { ok: false, text: `Sent to their estimate page, but the email to let ${who} know didn't go. Let them know another way.` };
 }
 async function postTilerMessage(text, messageId) {
     const j = getJob();
@@ -6681,7 +6681,7 @@ function renderJobQuoteStatusBar() {
         const scheduled = j.jobStartDate ? `📅 Scheduled: ${new Date(j.jobStartDate).toLocaleDateString("en-GB")}${j.jobEndDate ? " – " + new Date(j.jobEndDate).toLocaleDateString("en-GB") : ""}` : "";
         bar.innerHTML = `
             <div style="background:#065f46;color:#6ee7b7;border-radius:10px;padding:12px 14px;margin-bottom:6px;font-weight:700;">
-                ✅ Quote Accepted${j.quoteRespondedAt ? " · " + new Date(j.quoteRespondedAt).toLocaleDateString("en-GB") : ""}
+                ✅ Estimate Accepted${j.quoteRespondedAt ? " · " + new Date(j.quoteRespondedAt).toLocaleDateString("en-GB") : ""}
                 ${j.quoteMessage ? `<div style="font-size:12px;font-weight:400;margin-top:4px;color:#a7f3d0;">"${j.quoteMessage}"</div>` : ""}
                 ${scheduled ? `<div style="font-size:12px;font-weight:600;margin-top:4px;color:#6ee7b7;">${scheduled}</div>` : ""}
             </div>
@@ -6696,18 +6696,18 @@ function renderJobQuoteStatusBar() {
     } else if (status === "declined") {
         bar.innerHTML = `
             <div style="background:#7f1d1d;color:#fca5a5;border-radius:10px;padding:12px 14px;font-weight:700;">
-                ❌ Quote Declined${j.quoteRespondedAt ? " · " + new Date(j.quoteRespondedAt).toLocaleDateString("en-GB") : ""}
+                ❌ Estimate Declined${j.quoteRespondedAt ? " · " + new Date(j.quoteRespondedAt).toLocaleDateString("en-GB") : ""}
                 ${j.quoteMessage ? `<div style="font-size:12px;font-weight:400;margin-top:4px;color:#fecaca;">"${j.quoteMessage}"</div>` : ""}
             </div>
-            <button onclick="archiveQuote()" style="width:100%;margin-top:8px;background:#1e293b;color:#64748b;border:1px solid #334155;border-radius:10px;padding:10px;font-size:13px;font-weight:700;cursor:pointer;">📦 Archive Quote</button>`;
+            <button onclick="archiveQuote()" style="width:100%;margin-top:8px;background:#1e293b;color:#64748b;border:1px solid #334155;border-radius:10px;padding:10px;font-size:13px;font-weight:700;cursor:pointer;">📦 Archive Estimate</button>`;
     } else if (j.quoteArchived) {
         bar.innerHTML = `
-            <div style="background:#1e293b;color:#64748b;border-radius:10px;padding:12px 14px;font-weight:700;">📦 Quote Archived</div>
+            <div style="background:#1e293b;color:#64748b;border-radius:10px;padding:12px 14px;font-weight:700;">📦 Estimate Archived</div>
             <button onclick="archiveQuote()" style="width:100%;margin-top:8px;background:#1e293b;color:#94a3b8;border:1px solid #334155;border-radius:10px;padding:10px;font-size:13px;font-weight:700;cursor:pointer;">↩ Unarchive</button>`;
     } else {
         bar.innerHTML = `
             <div style="background:#1e293b;color:#94a3b8;border-radius:10px;padding:12px 14px;font-weight:700;font-size:13px;">
-                ⏳ Quote sent — awaiting response
+                ⏳ Estimate sent — awaiting response
             </div>`;
     }
 }
@@ -8490,7 +8490,7 @@ function copyQuote() {
     const group = src.quoteGroup || src.id;
     const options = jobs.filter(x => x.id === group || x.quoteGroup === group).map(x => x.quoteOption || 1);
     const nextOption = Math.max(1, ...options) + 1;
-    if (!confirm(`Copy this quote for ${src.customerName} as Option ${nextOption}?\n\nYou can change the copy however you like — the original stays exactly as it is.`)) return;
+    if (!confirm(`Copy this estimate for ${src.customerName} as Option ${nextOption}?\n\nYou can change the copy however you like — the original stays exactly as it is.`)) return;
 
     src.quoteGroup  = group;
     src.quoteOption = src.quoteOption || 1;
@@ -8520,7 +8520,7 @@ function renderJobQuoteButton(job) {
     const btn = document.getElementById("job-quote-btn");
     if (!btn) return;
     const invoiceNext = job.quoteStatus === "accepted" && job.status === "complete";
-    btn.textContent = invoiceNext ? "Invoice →" : "Quote →";
+    btn.textContent = invoiceNext ? "Invoice →" : "Estimate →";
     btn.onclick = invoiceNext ? () => convertToInvoice(true) : () => goQuote();
     const copyBtn = document.getElementById("job-copy-quote-btn");
     if (copyBtn) copyBtn.style.display = (job.rooms || []).length ? "" : "none";
@@ -8542,7 +8542,7 @@ function renderJobView() {
     const PIPELINE = [
         { key: "enquiry",     label: "Enquiry" },
         { key: "surveyed",    label: "Surveyed" },
-        { key: "quoted",      label: "Quoted" },
+        { key: "quoted",      label: "Estimate Sent" },
         { key: "accepted",    label: "Accepted" },
         { key: "scheduled",   label: "Scheduled" },
         { key: "in_progress", label: "In Progress" },
@@ -8629,7 +8629,7 @@ function renderJobView() {
                     ${enquiryPhotoUrls(job).map(url => `<img src="${url}" style="width:80px;height:80px;object-fit:cover;border-radius:8px;border:1px solid #334155;cursor:pointer;" onclick="viewPhoto('${url}')">`).join("")}
                 </div>
             </div>` : ""}
-            <button onclick="goAddRoomFromEnquiry()" style="margin-top:12px;width:100%;background:#e07a2f;color:#fff;border:none;border-radius:8px;padding:10px;font-size:13px;font-weight:700;cursor:pointer;">+ Add Room & Quote</button>
+            <button onclick="goAddRoomFromEnquiry()" style="margin-top:12px;width:100%;background:#e07a2f;color:#fff;border:none;border-radius:8px;padding:10px;font-size:13px;font-weight:700;cursor:pointer;">+ Add Room & Estimate</button>
         ` : "";
         srcBannerEl.innerHTML = `<div style="margin:12px 16px 0;background:#1e293b;border:1px solid #334155;border-radius:10px;padding:12px 14px;">
             <div style="font-size:11px;color:#e07a2f;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">${bannerTitle}</div>
@@ -8969,7 +8969,7 @@ function deleteJob() {
     // Block deletion if a quote has been sent
     if (job.quoteToken) {
         const quoteRef = job.quoteRef ? ` (${job.quoteRef})` : "";
-        const proceed = confirm(`⚠️ A quote${quoteRef} has been sent to ${job.customerName}. Deleting this job will not cancel the quote link.\n\nAre you sure you want to delete? This cannot be undone.`);
+        const proceed = confirm(`⚠️ An estimate${quoteRef} has been sent to ${job.customerName}. Deleting this job will not cancel the estimate link.\n\nAre you sure you want to delete? This cannot be undone.`);
         if (!proceed) return;
     } else {
         if (!confirm(`Delete job for ${job.customerName}? This cannot be undone.`)) return;
@@ -12264,7 +12264,7 @@ async function exportAllData() {
             "Customer Name", "Phone", "Email",
             "Address", "City", regionOf() === "us" ? "Zip Code" : "Postcode",
             "Job Status", "Job Description",
-            "Quote Ref", "Quote Status", "Quote Sent", "Quote Responded",
+            "Estimate Ref", "Estimate Status", "Estimate Sent", "Estimate Responded",
             "Rooms", `Total Area (${areaUnit()})`,
             `Materials (${currencySymbol()})`, `Labour (${currencySymbol()})`, `Prep (${currencySymbol()})`,
             `Subtotal (${currencySymbol()})`, `${taxLabel()} (${currencySymbol()})`, `Grand Total (${currencySymbol()})`,
@@ -12807,7 +12807,7 @@ async function openGCalEventSheet(eventId, dateStr) {
             <div style="font-size:16px;font-weight:700;color:#e2e8f0;margin-bottom:16px;">📆 ${eventId ? "Edit" : "Add"} Google Calendar Event</div>
 
             <label style="font-size:12px;color:#64748b;display:block;margin-bottom:4px;">Title</label>
-            <input id="gcal-ev-title" value="${esc(title)}" placeholder="e.g. Quote — 4 Kings Walk"
+            <input id="gcal-ev-title" value="${esc(title)}" placeholder="e.g. Estimate — 4 Kings Walk"
                 style="width:100%;background:#0f172a;border:1px solid #334155;border-radius:8px;color:#e2e8f0;padding:10px;font-size:15px;margin-bottom:14px;box-sizing:border-box;">
 
             <label style="display:flex;align-items:center;gap:8px;margin-bottom:14px;color:#e2e8f0;font-size:14px;cursor:pointer;">
@@ -13317,8 +13317,6 @@ function goSettings() {
     document.getElementById("set-vat-number").value     = s.vatNumber    || "";
     document.getElementById("set-terms").value          = (s.terms === OLD_DEFAULT_TERMS ? DEFAULT_SETTINGS.terms : s.terms) || "";
     document.getElementById("set-reminder-days").value  = s.quoteReminderDays ?? 3;
-    const docTypeEl = document.getElementById("set-doc-type");
-    if (docTypeEl) docTypeEl.value = s.docType || "quote";
     const hideBreakdownEl = document.getElementById("set-hide-breakdown");
     if (hideBreakdownEl) hideBreakdownEl.value = s.hideCostBreakdown ? "true" : "false";
     const autoReviewEl = document.getElementById("set-auto-review");
@@ -13466,7 +13464,7 @@ async function uploadLogo() {
 async function deleteAccount() {
     if (demoBlocked("Deleting the account")) return;
     if (!currentUser) { alert("Please log in first."); return; }
-    const confirmed = confirm("Are you sure you want to delete your account?\n\nThis will permanently delete all your jobs, quotes, customers and settings. This cannot be undone.");
+    const confirmed = confirm("Are you sure you want to delete your account?\n\nThis will permanently delete all your jobs, estimates, customers and settings. This cannot be undone.");
     if (!confirmed) return;
     const confirmed2 = confirm("Final confirmation: Delete your TileIQ Pro account and all data permanently?");
     if (!confirmed2) return;
@@ -13845,7 +13843,7 @@ function saveSettings() {
         vatNumber:     document.getElementById("set-vat-number").value.trim(),
         terms:         document.getElementById("set-terms").value.trim(),
         quoteReminderDays: parseInt(document.getElementById("set-reminder-days").value) || 0,
-        docType:       document.getElementById("set-doc-type")?.value || "quote",
+        docType:       settings.docType,   // no longer chosen in Settings (estimates are always "Estimate"); kept as stored
         hideCostBreakdown: document.getElementById("set-hide-breakdown")?.value === "true",
         autoRequestReview: document.getElementById("set-auto-review")?.value === "true",
         googleReviewLink:  (document.getElementById("set-google-review-link")?.value || "").trim(),
@@ -13920,13 +13918,13 @@ function saveSettings() {
 // briefly switched to an invoice while it was built. Opening the quote normally resets it.
 let quoteScreenMode = "quote";
 function docTypeNow() {
-    return quoteScreenMode === "invoice" ? "invoice" : settings.docType;
+    return quoteScreenMode === "invoice" ? "invoice" : "estimate";
 }
 function applyQuoteScreenMode() {
     const inv = quoteScreenMode === "invoice";
     const setText = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
-    setText("quote-screen-title", inv ? "Invoice" : "Quote");
-    setText("quote-preview-title", inv ? "Invoice Preview" : "Quote Preview");
+    setText("quote-screen-title", inv ? "Invoice" : "Estimate");
+    setText("quote-preview-title", inv ? "Invoice Preview" : "Estimate Preview");
     const send = document.getElementById("quote-send-btn");
     if (send) send.onclick = inv ? () => sendInvoice() : () => sendQuote();
     const pSend = document.getElementById("quote-preview-send-btn");
@@ -13940,7 +13938,7 @@ function applyQuoteScreenMode() {
 function goQuote(mode) {
     const j = getJob();
     if (!j || !j.rooms || !j.rooms.length) {
-        alert("Add at least one room before generating a quote.");
+        alert("Add at least one room before generating an estimate.");
         return;
     }
     quoteScreenMode = mode === "invoice" ? "invoice" : "quote";
@@ -13953,7 +13951,7 @@ function goQuote(mode) {
     const aiBox = document.getElementById("ai-box");
     const quoteOutput = document.getElementById("quote-output");
     if (!vatEl || !expiryEl || !aiBox || !quoteOutput) {
-        alert("Quote page elements are missing from the DOM.");
+        alert("Estimate page elements are missing from the DOM.");
         return;
     }
     vatEl.value = settings.applyVat !== false ? "true" : "false";
@@ -13968,7 +13966,7 @@ function goQuote(mode) {
         renderQuote();
     } catch (err) {
         console.error("renderQuote failed:", err);
-        quoteOutput.innerHTML = `<div class="form-card"><strong>Quote preview failed to load.</strong><br><br>Error: ${err.message}</div>`;
+        quoteOutput.innerHTML = `<div class="form-card"><strong>Estimate preview failed to load.</strong><br><br>Error: ${err.message}</div>`;
     }
     updateAccountingSection();
     renderJobQuoteStatusBar();
@@ -14396,7 +14394,7 @@ function renderQuote() {
                 ${email ? `<div>${esc(email)}</div>` : ""}
             </div>
             <div class="quote-meta">
-                <div class="quote-ref">${docTypeNow() === "estimate" ? "ESTIMATE" : docTypeNow() === "invoice" ? "INVOICE" : "QUOTATION"} ${quoteRef}</div>
+                <div class="quote-ref">${docTypeNow() === "invoice" ? "INVOICE" : "ESTIMATE"} ${quoteRef}</div>
                 <div>Issued: ${fmt(isInvoice ? invDates.issued : today)}</div>
                 <div>${isInvoice ? `Due: ${fmt(invDates.due)}` : `Expires: ${fmt(expiry)}`}</div>
             </div>
@@ -14458,7 +14456,7 @@ function renderQuote() {
     </div>`;
     } catch(e) {
         const el = document.getElementById("quote-output");
-        if (el) el.innerHTML = `<div style="padding:20px;color:red;font-size:13px;">Quote error: ${e.message}</div>`;
+        if (el) el.innerHTML = `<div style="padding:20px;color:red;font-size:13px;">Estimate error: ${e.message}</div>`;
         console.error("renderQuote error:", e);
     }
 }
@@ -14706,7 +14704,7 @@ async function generateAI() {
     const box   = document.getElementById("ai-box");
 
     const styleGuides = {
-        professional: "Write a concise, professional scope-of-works paragraph suitable for a formal quote document.",
+        professional: "Write a concise, professional scope-of-works paragraph suitable for a formal estimate document.",
         labour:       "Focus on the skill and craftsmanship involved: surface prep, setting out, fixing methods, grouting, finishing.",
         materials:    "Focus on the materials being used: tile specifications, adhesive type, grout, prep materials.",
         fixing:       "Describe the fixing method in detail: adhesive type, notch trowel size, back-buttering where required, joint size.",
@@ -14722,7 +14720,7 @@ async function generateAI() {
         return `${r.name}: ${surfaces}`;
     }).join("\n");
 
-    const prompt = `You are writing a description for a professional tiling quote.
+    const prompt = `You are writing a description for a professional tiling estimate.
 Customer: ${j.customerName || "Customer"}${j.address ? `\nAddress: ${j.address}${j.city ? ", " + j.city : ""}` : ""}
 Rooms:\n${roomSummary}
 
@@ -14821,7 +14819,7 @@ Reply with only the sentence, no extra text.`;
 function exportCSV() {
     TQA.feature("csv_export");
     const j = getJob();
-    const rows = [["Quote ID","Customer","Room","Surface","Type",`Area (${areaUnit()})`,`Total (ex ${taxLabel()})`]];
+    const rows = [["Estimate ID","Customer","Room","Surface","Type",`Area (${areaUnit()})`,`Total (ex ${taxLabel()})`]];
     const qid  = "Q" + Date.now().toString().slice(-6);
     (j.rooms || []).forEach(room => {
         (room.surfaces || []).forEach(s => {
@@ -14896,7 +14894,7 @@ function buildPDFDoc() {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(22);
     doc.setTextColor(...WHITE);
-    doc.text((docTypeNow() === "estimate" ? "ESTIMATE" : docTypeNow() === "invoice" ? "INVOICE" : "QUOTATION"), W - 12, 16, { align:"right" });
+    doc.text((docTypeNow() === "invoice" ? "INVOICE" : "ESTIMATE"), W - 12, 16, { align:"right" });
 
     // Ref / dates (right side)
     doc.setFont("helvetica", "normal");
@@ -15199,7 +15197,7 @@ function buildPDFDoc() {
     doc.text(footerLeft, 12, pageH - 5);
     doc.text(`${settings.companyName || ""} · Powered by TileIQ Pro`, W - 12, pageH - 5, { align:"right" });
 
-    const safeName = (j.customerName || "quote").replace(/[^a-z0-9]+/gi,"-").replace(/(^-|-$)/g,"");
+    const safeName = (j.customerName || "estimate").replace(/[^a-z0-9]+/gi,"-").replace(/(^-|-$)/g,"");
     // The figures this PDF printed, so payment tracking can hold the invoice to exactly this amount.
     // Read-only: nothing above changes because of it.
     const totals = { subtotal, applyVat, grand, materials: grandMaterials, labour: grandLabour,
@@ -15214,7 +15212,7 @@ function downloadPDF() {
     }
     const result = buildPDFDoc();
     if (!result) { alert("Could not generate PDF."); return; }
-    try { result.doc.save(`${result.safeName}-quote.pdf`); if (docTypeNow() !== "invoice") TQA.quoteGenerated(getJob(), "pdf"); }
+    try { result.doc.save(`${result.safeName}-estimate.pdf`); if (docTypeNow() !== "invoice") TQA.quoteGenerated(getJob(), "pdf"); }
     catch(e) { console.error("PDF save failed", e); alert("PDF save failed: " + e.message); }
 }
 
@@ -15224,7 +15222,7 @@ function buildPDFBase64() {
     try {
         return {
             base64:       result.doc.output("datauristring").split(",")[1],
-            fileName:     result.safeName + (docTypeNow() === "invoice" ? "-invoice.pdf" : "-quote.pdf"),
+            fileName:     result.safeName + (docTypeNow() === "invoice" ? "-invoice.pdf" : "-estimate.pdf"),
             customerName: result.customerName,
             email:        result.email,
             totals:       result.totals
@@ -15244,7 +15242,7 @@ async function shareQuote() {
         if (Filesystem && Share) {
             await Filesystem.writeFile({ path: pdf.fileName, data: pdf.base64, directory: "CACHE" });
             const { uri } = await Filesystem.getUri({ path: pdf.fileName, directory: "CACHE" });
-            await Share.share({ title: `Quote – ${pdf.customerName}`, text: `Please find your quote attached.`, files: [uri], dialogTitle: "Share Quote" });
+            await Share.share({ title: `Estimate – ${pdf.customerName}`, text: `Please find your estimate attached.`, files: [uri], dialogTitle: "Share Estimate" });
         } else {
             // Fallback for web/browser
             downloadPDF();
@@ -15273,14 +15271,14 @@ async function shareViaWhatsApp() {
 
             if (phone) {
                 // Open WhatsApp directly to customer's number with message
-                const msg = encodeURIComponent(`Hi ${j.customerName}, please find your tiling quote attached.`);
+                const msg = encodeURIComponent(`Hi ${j.customerName}, please find your tiling estimate attached.`);
                 const waUrl = `whatsapp://send?phone=${phone}&text=${msg}`;
                 // Share the PDF file first, then open WhatsApp
                 const { Share } = window.Capacitor?.Plugins || {};
                 if (Share) {
                     await Share.share({
-                        title: `Quote – ${pdf.customerName}`,
-                        text: `Hi ${j.customerName}, please find your tiling quote attached.`,
+                        title: `Estimate – ${pdf.customerName}`,
+                        text: `Hi ${j.customerName}, please find your tiling estimate attached.`,
                         files: [uri],
                         dialogTitle: "Send via WhatsApp"
                     });
@@ -15288,11 +15286,11 @@ async function shareViaWhatsApp() {
             } else {
                 // No phone number — open share sheet
                 const { Share } = window.Capacitor?.Plugins || {};
-                if (Share) await Share.share({ title: `Quote – ${pdf.customerName}`, text: `Hi ${j.customerName}, please find your tiling quote attached.`, files: [uri], dialogTitle: "Share via WhatsApp" });
+                if (Share) await Share.share({ title: `Estimate – ${pdf.customerName}`, text: `Hi ${j.customerName}, please find your tiling estimate attached.`, files: [uri], dialogTitle: "Share via WhatsApp" });
             }
         } else {
             if (phone) {
-                const msg = encodeURIComponent(`Hi ${j.customerName}, please find your tiling quote attached.`);
+                const msg = encodeURIComponent(`Hi ${j.customerName}, please find your tiling estimate attached.`);
                 window.open(`https://wa.me/${phone.replace("+","")}?text=${msg}`);
             } else {
                 downloadPDF();
@@ -15304,7 +15302,7 @@ async function shareViaWhatsApp() {
         if (j.phone) {
             let phone = (j.phone || "").replace(/[\s\-\(\)]/g, "");
             if (phone.startsWith("0")) phone = "+44" + phone.slice(1);
-            const msg = encodeURIComponent(`Hi ${j.customerName}, please find your tiling quote attached.`);
+            const msg = encodeURIComponent(`Hi ${j.customerName}, please find your tiling estimate attached.`);
             window.open(`https://wa.me/${phone.replace("+","")}?text=${msg}`);
         }
     }
@@ -15320,11 +15318,11 @@ async function shareViaEmail() {
         if (Filesystem && Share) {
             await Filesystem.writeFile({ path: pdf.fileName, data: pdf.base64, directory: "CACHE" });
             const { uri } = await Filesystem.getUri({ path: pdf.fileName, directory: "CACHE" });
-            await Share.share({ title: `Quote – ${pdf.customerName}`, text: `Hi ${j.customerName},\n\nPlease find your tiling quote attached.\n\nKind regards,\n${settings.companyName || ""}`, files: [uri], dialogTitle: "Share via Email" });
+            await Share.share({ title: `Estimate – ${pdf.customerName}`, text: `Hi ${j.customerName},\n\nPlease find your tiling estimate attached.\n\nKind regards,\n${settings.companyName || ""}`, files: [uri], dialogTitle: "Share via Email" });
         } else {
             // Fallback: mailto link
-            const subject = encodeURIComponent(`Tiling Quote – ${j.customerName}`);
-            const body = encodeURIComponent(`Hi ${j.customerName},\n\nPlease find your tiling quote attached.\n\nKind regards,\n${settings.companyName || ""}`);
+            const subject = encodeURIComponent(`Tiling Estimate – ${j.customerName}`);
+            const body = encodeURIComponent(`Hi ${j.customerName},\n\nPlease find your tiling estimate attached.\n\nKind regards,\n${settings.companyName || ""}`);
             const email = j.email ? `mailto:${j.email}?subject=${subject}&body=${body}` : `mailto:?subject=${subject}&body=${body}`;
             window.open(email);
         }
@@ -15920,10 +15918,10 @@ function renderQuoteStatusBar() {
         } else { bar.style.display = "none"; }
     } else if (status === "accepted") {
         bar.style.display = "block"; bar.style.background = "#065f46"; bar.style.color = "#6ee7b7";
-        bar.innerHTML = `✅ Quote Accepted` + (j.quoteRespondedAt ? ` · ${new Date(j.quoteRespondedAt).toLocaleDateString("en-GB")}` : "") + linkHtml;
+        bar.innerHTML = `✅ Estimate Accepted` + (j.quoteRespondedAt ? ` · ${new Date(j.quoteRespondedAt).toLocaleDateString("en-GB")}` : "") + linkHtml;
     } else if (status === "declined") {
         bar.style.display = "block"; bar.style.background = "#7f1d1d"; bar.style.color = "#fca5a5";
-        bar.innerHTML = `❌ Quote Declined` + (j.quoteRespondedAt ? ` · ${new Date(j.quoteRespondedAt).toLocaleDateString("en-GB")}` : "") + linkHtml;
+        bar.innerHTML = `❌ Estimate Declined` + (j.quoteRespondedAt ? ` · ${new Date(j.quoteRespondedAt).toLocaleDateString("en-GB")}` : "") + linkHtml;
     }
     if (j.quoteArchived) {
         bar.style.display = "block"; bar.style.background = "#1e293b"; bar.style.color = "#64748b";
@@ -15960,7 +15958,7 @@ async function convertToInvoice(skipConfirm) {
     if (!j) return;
 
     // Confirm conversion (the job screen's Invoice button has already said what it does)
-    if (!skipConfirm && !confirm(`Convert this quote to an invoice for ${j.customerName}?\n\nThis will generate a PDF invoice with your bank details for payment.`)) return;
+    if (!skipConfirm && !confirm(`Convert this estimate to an invoice for ${j.customerName}?\n\nThis will generate a PDF invoice with your bank details for payment.`)) return;
 
     // The screen becomes the invoice, then the send options open over it
     goQuote("invoice");
@@ -17251,7 +17249,7 @@ function finLiveJobValue(j) {
 function finJobValue(j) {
     const t = j.invoiceTotals, q = j.quoteFigures;
     if (t && t.netPence != null) return { valuePence: t.netPence, labourPence: t.labourPence != null ? t.labourPence : null, basis: "the invoice" };
-    if (q && q.netPence != null) return { valuePence: q.netPence, labourPence: q.labourPence, basis: "the accepted quote" };
+    if (q && q.netPence != null) return { valuePence: q.netPence, labourPence: q.labourPence, basis: "the accepted estimate" };
     const live = finLiveJobValue(j);
     return { valuePence: live.netPence, labourPence: live.labourPence, basis: "today's prices" };
 }
@@ -17259,7 +17257,7 @@ function finJobValue(j) {
 function finJobMaterialsEstimate(j) {
     const t = j.invoiceTotals;
     if (t && t.materialsSellPence != null) return { sellPence: t.materialsSellPence, markupPct: t.markupPct, basis: "the invoice" };
-    if (j.quoteFigures) return { sellPence: j.quoteFigures.materialsSellPence, markupPct: j.quoteFigures.markupPct, basis: "the accepted quote" };
+    if (j.quoteFigures) return { sellPence: j.quoteFigures.materialsSellPence, markupPct: j.quoteFigures.markupPct, basis: "the accepted estimate" };
     return { sellPence: finLiveMaterialsSellPence(j), markupPct: markupPctFor(j), basis: "today's prices" };
 }
 
@@ -18494,7 +18492,7 @@ function showSendQuoteSheet(j, url) {
     const box = document.createElement("div");
     box.style.cssText = "background:#1e293b;border-radius:20px;padding:24px;width:100%;max-width:360px;";
     box.innerHTML = `
-        <div style="font-size:18px;font-weight:800;color:#e2e8f0;margin-bottom:6px;">📤 Send Quote</div>
+        <div style="font-size:18px;font-weight:800;color:#e2e8f0;margin-bottom:6px;">📤 Send Estimate</div>
         <div style="font-size:14px;color:#64748b;margin-bottom:20px;">${esc(j.customerName)}</div>
         <button onclick="sendQuoteByEmail()" style="width:100%;background:#1e40af;color:#fff;border:none;border-radius:12px;padding:16px;font-size:15px;font-weight:700;margin-bottom:10px;display:flex;align-items:center;gap:12px;cursor:pointer;box-sizing:border-box;">
             <span style="font-size:22px;">✉️</span>
@@ -18535,15 +18533,15 @@ function showSendQuoteSheet(j, url) {
 
 
 async function sendQuoteByEmail() {
-    if (isDemoAccount()) { document.getElementById("send-quote-sheet")?.remove(); demoBlocked("Emailing quotes"); return; }
+    if (isDemoAccount()) { document.getElementById("send-quote-sheet")?.remove(); demoBlocked("Emailing estimates"); return; }
     const sheet = document.getElementById("send-quote-sheet");
     const url   = sheet?._quoteUrl || "";
     sheet?.remove();
     const j = getJob();
     if (!j) return;
 
-    const bodyText = `Hi ${j.customerName},\n\nYou can view and accept your tiling quote online here:\n${url}\n\nKind regards,\n${settings.companyName || ""}${settings.companyPhone ? "\n" + settings.companyPhone : ""}`;
-    const subject  = encodeURIComponent(`Tiling Quote – ${j.customerName}`);
+    const bodyText = `Hi ${j.customerName},\n\nYou can view and accept your tiling estimate online here:\n${url}\n\nKind regards,\n${settings.companyName || ""}${settings.companyPhone ? "\n" + settings.companyPhone : ""}`;
+    const subject  = encodeURIComponent(`Tiling Estimate – ${j.customerName}`);
 
     if (!j.email) {
         const go = confirm("No customer email saved.\n\nThis will open your device email app — make sure you are sending from the right account.\n\nTap OK to continue.");
@@ -18565,8 +18563,8 @@ async function sendQuoteByEmail() {
                 fromEmail: (settings.verifiedDomain && settings.domainStatus === "verified" && settings.companyEmail) ? settings.companyEmail : null
             })
         });
-        if (resp.ok) { _markQuoteSent(j, "email"); alert("✅ Quote sent to " + j.email); return; }
-        alert("❌ The quote couldn't be emailed: " + await emailSendError(resp) + "\n\nYou can still send the link by WhatsApp or Share.");
+        if (resp.ok) { _markQuoteSent(j, "email"); alert("✅ Estimate sent to " + j.email); return; }
+        alert("❌ The estimate couldn't be emailed: " + await emailSendError(resp) + "\n\nYou can still send the link by WhatsApp or Share.");
         return;
     } catch(e) {
         alert("❌ Network error: " + e.message);
@@ -18580,7 +18578,7 @@ async function sendQuoteByWhatsApp() {
     sheet?.remove();
     const j = getJob();
     if (!j) return;
-    const text = `Hi ${j.customerName}, please view and accept your tiling quote here:\n${url}\n\nKind regards,\n${settings.companyName || ""}${settings.companyPhone ? "\n" + settings.companyPhone : ""}${settings.companyEmail ? "\n" + settings.companyEmail : ""}`;
+    const text = `Hi ${j.customerName}, please view and accept your tiling estimate here:\n${url}\n\nKind regards,\n${settings.companyName || ""}${settings.companyPhone ? "\n" + settings.companyPhone : ""}${settings.companyEmail ? "\n" + settings.companyEmail : ""}`;
     let phone = (j.phone || "").replace(/[\s\-\(\)]/g, "");
     if (phone.startsWith("0")) phone = "+44" + phone.slice(1);
     phone = phone.replace("+", "");
@@ -18602,9 +18600,9 @@ async function sendQuoteShare() {
     sheet?.remove();
     const j = getJob();
     if (!j) return;
-    const text = `Hi ${j.customerName}, please view and accept your tiling quote here: ${url}`;
+    const text = `Hi ${j.customerName}, please view and accept your tiling estimate here: ${url}`;
     const { Share } = window.Capacitor?.Plugins || {};
-    if (Share) { try { await Share.share({ title: `Quote – ${j.customerName}`, text, dialogTitle: "Send Quote" }); _markQuoteSent(j, "share"); return; } catch(e) {} }
+    if (Share) { try { await Share.share({ title: `Estimate – ${j.customerName}`, text, dialogTitle: "Send Estimate" }); _markQuoteSent(j, "share"); return; } catch(e) {} }
     try { await navigator.clipboard.writeText(url); alert("Link copied!"); } catch(e) { alert(url); }
     _markQuoteSent(j, "copy_link");
 }
@@ -18844,8 +18842,8 @@ function showFreeLimitSheet(what) {
     sheet.innerHTML = `<div style="width:100%;background:var(--surface);border-radius:18px 18px 0 0;padding:20px 18px calc(env(safe-area-inset-bottom,0px) + 18px);">
         <div style="font-size:18px;font-weight:800;color:var(--ink);margin-bottom:6px;">Your ${FREE_SEND_DAYS} free days are up 🎉</div>
         <div style="font-size:14px;color:var(--muted);line-height:1.5;margin-bottom:14px;">${guest
-            ? "Create your free account (everything you've done stays), then start your <b>30-day free trial</b> to send unlimited quotes and invoices."
-            : "Start your <b>30-day free trial</b> to send unlimited quotes and invoices. Everything you've set up stays exactly as it is."}</div>
+            ? "Create your free account (everything you've done stays), then start your <b>30-day free trial</b> to send unlimited estimates and invoices."
+            : "Start your <b>30-day free trial</b> to send unlimited estimates and invoices. Everything you've set up stays exactly as it is."}</div>
         <button type="button" id="fls-go" class="btn-primary" style="width:100%;padding:14px;margin-bottom:8px;">${guest ? "Create my free account" : "Start 30-day free trial"}</button>
         <button type="button" id="fls-later" class="btn-secondary" style="width:100%;padding:12px;">Not now</button></div>`;
     document.body.appendChild(sheet);
@@ -19060,9 +19058,9 @@ async function showPaywall(source) {
         if (source === "ai_receptionist") {
             subtitleEl.textContent = "AI Receptionist needs a paid subscription";
         } else if (source === "free_limit") {
-            subtitleEl.textContent = `Your ${FREE_SEND_DAYS} free days are up — start your 30-day free trial to keep sending unlimited quotes and invoices`;
+            subtitleEl.textContent = `Your ${FREE_SEND_DAYS} free days are up — start your 30-day free trial to keep sending unlimited estimates and invoices`;
         } else {
-            subtitleEl.textContent = "Start with 30 days free — send unlimited quotes and invoices";
+            subtitleEl.textContent = "Start with 30 days free — send unlimited estimates and invoices";
         }
     }
     await loadPaywallPackages();
@@ -19502,7 +19500,7 @@ function ballparkHtml(job, compact) {
         <div style="font-size:11px;color:#64748b;margin-bottom:4px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;">💰 Ballpark Estimate</div>
         <div style="font-size:20px;font-weight:800;color:#f59e0b;">${currencySymbol()}${est.low.toLocaleString()} – ${currencySymbol()}${est.high.toLocaleString()}</div>
         <div style="font-size:11px;color:#64748b;margin-top:3px;">Based on ${fmtArea(est.area)}${areaUnit()} · your labour rate · budget to premium tiles</div>
-        <div style="font-size:11px;color:#475569;margin-top:2px;">Add rooms for a full quote</div>
+        <div style="font-size:11px;color:#475569;margin-top:2px;">Add rooms for a full estimate</div>
     </div>`;
 }
 

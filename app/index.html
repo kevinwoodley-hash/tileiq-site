@@ -153,7 +153,7 @@
             <div id="si-guest-wrap">
                 <button type="button" onclick="guestSignIn()" id="si-guest" class="guest-start-btn">
                     <span class="guest-start-title" id="si-guest-title">Start free — no sign-up needed</span>
-                    <span class="guest-start-sub">Try every feature and send unlimited quotes free for 2 weeks</span>
+                    <span class="guest-start-sub">Try every feature and send unlimited estimates free for 2 weeks</span>
                 </button>
                 <div class="guest-start-note">You can create an account later and keep everything.</div>
                 <div class="auth-divider">Already have an account?</div>
@@ -459,8 +459,8 @@
         <div style="width:100%;max-width:340px;background:var(--card);border-radius:16px;padding:20px;margin-bottom:20px;border:1px solid var(--border);">
             <div style="font-size:13px;font-weight:700;color:var(--text-muted);margin-bottom:12px;letter-spacing:0.05em;">PRO INCLUDES</div>
             <div style="display:flex;flex-direction:column;gap:10px;">
-                <div style="display:flex;align-items:center;gap:10px;font-size:14px;color:var(--text);"><span style="color:#10b981;">✓</span> Unlimited quotes, jobs and customers</div>
-                <div style="display:flex;align-items:center;gap:10px;font-size:14px;color:var(--text);"><span style="color:#10b981;">✓</span> Professional PDF quotes &amp; invoices</div>
+                <div style="display:flex;align-items:center;gap:10px;font-size:14px;color:var(--text);"><span style="color:#10b981;">✓</span> Unlimited estimates, jobs and customers</div>
+                <div style="display:flex;align-items:center;gap:10px;font-size:14px;color:var(--text);"><span style="color:#10b981;">✓</span> Professional PDF estimates &amp; invoices</div>
                 <div style="display:flex;align-items:center;gap:10px;font-size:14px;color:var(--text);"><span style="color:#10b981;">✓</span> Push notifications</div>
             </div>
         </div>
@@ -506,7 +506,7 @@
                 <span style="font-size:20px;">🔔</span>
                 <div>
                     <div style="font-weight:700;font-size:14px;margin-bottom:2px;">Notifications</div>
-                    <div style="font-size:13px;color:var(--text-muted);line-height:1.5;">Know the moment a customer views, accepts or declines a quote.</div>
+                    <div style="font-size:13px;color:var(--text-muted);line-height:1.5;">Know the moment a customer views, accepts or declines an estimate.</div>
                 </div>
             </div>
             <div style="display:flex;gap:12px;">
@@ -869,14 +869,14 @@
         <div id="reminder-banner" style="display:none;margin-bottom:12px;"></div>
         <div id="quote-totals-bar" style="display:none;gap:8px;margin-bottom:12px;"></div>
         <div style="margin-bottom:12px;">
-            <input id="jobs-search" type="search" placeholder="🔍 Search customers or quotes…" oninput="renderDashboard()" style="width:100%;box-sizing:border-box;padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:15px;margin-bottom:8px;">
+            <input id="jobs-search" type="search" placeholder="🔍 Search customers or estimates…" oninput="renderDashboard()" style="width:100%;box-sizing:border-box;padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:15px;margin-bottom:8px;">
             <select id="jobs-quote-filter" onchange="renderDashboard()" style="width:100%;box-sizing:border-box;padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:14px;">
                 <option value="">All Jobs</option>
-                <option value="pending">⏳ Quote Pending</option>
-                <option value="accepted">✅ Quote Accepted</option>
+                <option value="pending">⏳ Estimate Pending</option>
+                <option value="accepted">✅ Estimate Accepted</option>
                 <option value="accepted_week">📆 Accepted This Week</option>
-                <option value="declined">❌ Quote Declined</option>
-                <option value="none">No Quote Sent</option>
+                <option value="declined">❌ Estimate Declined</option>
+                <option value="none">No Estimate Sent</option>
                 <option value="needs_invoicing">🧾 Needs Invoicing</option>
                 <option value="new_requests">📥 New Job Requests</option>
                 <option value="archived">📦 Archived Jobs</option>
@@ -974,7 +974,7 @@
                     <select id="nj-status">
                         <option value="enquiry">Enquiry</option>
                         <option value="surveyed">Surveyed</option>
-                        <option value="quoted">Quoted</option>
+                        <option value="quoted">Estimate Sent</option>
                         <option value="accepted">Accepted</option>
                         <option value="scheduled">Scheduled</option>
                         <option value="in_progress">In Progress</option>
@@ -1024,9 +1024,9 @@
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 <button onclick="goMaterials()" class="btn-secondary" style="flex:1;min-width:80px;">📦 Materials</button>
                 <button onclick="goQuote();setTimeout(previewQuote,400)" class="btn-secondary" style="flex:1;min-width:80px;">👁 Preview</button>
-                <button id="job-quote-btn" onclick="goQuote()" class="btn-primary" style="flex:1;min-width:80px;">Quote →</button>
+                <button id="job-quote-btn" onclick="goQuote()" class="btn-primary" style="flex:1;min-width:80px;">Estimate →</button>
             </div>
-            <button id="job-copy-quote-btn" onclick="copyQuote()" class="btn-secondary" style="width:100%;margin-top:8px;display:none;">⧉ Copy Quote as a New Option</button>
+            <button id="job-copy-quote-btn" onclick="copyQuote()" class="btn-secondary" style="width:100%;margin-top:8px;display:none;">⧉ Copy Estimate as a New Option</button>
         </div>
         <div id="job-money-card" class="form-card" style="margin-top:14px;display:none;"></div>
         <div id="job-costs-card" class="form-card" style="margin-top:14px;display:none;"></div>
@@ -1218,7 +1218,7 @@
                     <select id="ej-status">
                         <option value="enquiry">Enquiry</option>
                         <option value="surveyed">Surveyed</option>
-                        <option value="quoted">Quoted</option>
+                        <option value="quoted">Estimate Sent</option>
                         <option value="accepted">Accepted</option>
                         <option value="scheduled">Scheduled</option>
                         <option value="in_progress">In Progress</option>
@@ -1625,7 +1625,7 @@
                     <input type="checkbox" id="rm-r-ufh" onchange="rmCalc()">
                     Include UFH in this room
                 </label>
-                <div style="font-size:12px;color:var(--text-muted);margin:-4px 0 8px;">Only the amounts you enter below are added to the quote. Leave them blank if you're just tiling over UFH.</div>
+                <div style="font-size:12px;color:var(--text-muted);margin:-4px 0 8px;">Only the amounts you enter below are added to the estimate. Leave them blank if you're just tiling over UFH.</div>
                 <div class="field-row" style="margin-bottom:8px;">
                     <div class="field-group"><label>Mat/Cable (<span class="curr">£</span>)</label><input id="rm-r-ufh-mat" type="number" step="1" placeholder="e.g. 250" oninput="rmCalc()"></div>
                     <div class="field-group"><label>Thermostat (<span class="curr">£</span>)</label><input id="rm-r-ufh-stat" type="number" step="1" placeholder="e.g. 120" oninput="rmCalc()"></div>
@@ -1913,7 +1913,7 @@
                     <input type="checkbox" id="rm-f-ufh" onchange="rmCalc()">
                     Include UFH in this room
                 </label>
-                <div style="font-size:12px;color:var(--text-muted);margin:-4px 0 8px;">Only the amounts you enter below are added to the quote. Leave them blank if you're just tiling over UFH.</div>
+                <div style="font-size:12px;color:var(--text-muted);margin:-4px 0 8px;">Only the amounts you enter below are added to the estimate. Leave them blank if you're just tiling over UFH.</div>
                 <div class="field-row" style="margin-bottom:8px;">
                     <div class="field-group"><label>Mat/Cable (<span class="curr">£</span>)</label><input id="rm-f-ufh-mat" type="number" step="1" placeholder="e.g. 250" oninput="rmCalc()"></div>
                     <div class="field-group"><label>Thermostat (<span class="curr">£</span>)</label><input id="rm-f-ufh-stat" type="number" step="1" placeholder="e.g. 120" oninput="rmCalc()"></div>
@@ -2532,13 +2532,13 @@
     <div id="help-suggestions" style="padding:12px 16px;border-bottom:1px solid var(--border);flex-shrink:0;">
         <div style="font-size:11px;color:var(--text-muted);font-weight:600;margin-bottom:8px;text-transform:uppercase;letter-spacing:0.5px;">Quick questions</div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;">
-            <button onclick="helpAsk('How do I create a new quote?')" class="help-chip">How do I create a quote?</button>
+            <button onclick="helpAsk('How do I create a new estimate?')" class="help-chip">How do I create an estimate?</button>
             <button onclick="helpAsk('How do I add rooms to a job?')" class="help-chip">Adding rooms</button>
             <button onclick="helpAsk('How does wastage percentage work?')" class="help-chip">Wastage %</button>
-            <button onclick="helpAsk('How do I send a quote to a customer?')" class="help-chip">Sending quotes</button>
+            <button onclick="helpAsk('How do I send an estimate to a customer?')" class="help-chip">Sending estimates</button>
             <button onclick="helpAsk('How do I set up my company details?')" class="help-chip">Company setup</button>
             <button onclick="helpAsk('What is FreeAgent integration?')" class="help-chip">FreeAgent</button>
-            <button onclick="helpAsk('How do I reset a customer quote that was declined?')" class="help-chip">Reset declined quote</button>
+            <button onclick="helpAsk('How do I reset a customer estimate that was declined?')" class="help-chip">Reset declined estimate</button>
             <button onclick="helpAsk('How does the AI description generator work?')" class="help-chip">AI descriptions</button>
         </div>
     </div>
@@ -2547,7 +2547,7 @@
     <div id="help-messages" style="flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px;">
         <div class="help-msg help-msg-bot">
             <div class="help-msg-bubble">
-                👋 Hi! I'm TileIQ Pro's assistant. Ask me anything about using the app — creating jobs, sending quotes, materials, pricing, settings, or anything else.
+                👋 Hi! I'm TileIQ Pro's assistant. Ask me anything about using the app — creating jobs, sending estimates, materials, pricing, settings, or anything else.
             </div>
         </div>
     </div>
@@ -2631,7 +2631,7 @@
                 <div class="field-group"><label>Company Address</label><input id="set-company-address" placeholder="Street, Town, Postcode"></div>
                 <div class="form-card" id="domain-verify-card" style="margin-top:12px;">
                     <div class="form-section-label">✉️ Custom Email Domain</div>
-                    <div style="font-size:13px;color:var(--text-muted);margin-bottom:10px;">Send quotes from your own domain (e.g. quotes@yourbusiness.com)</div>
+                    <div style="font-size:13px;color:var(--text-muted);margin-bottom:10px;">Send estimates from your own domain (e.g. estimates@yourbusiness.com)</div>
                     <div class="field-group">
                         <label>Your Domain</label>
                         <input id="set-custom-domain" placeholder="e.g. yourbusiness.com" type="text" autocapitalize="none">
@@ -2645,13 +2645,13 @@
                     </div>
                 </div>
                 <div class="field-group">
-                    <label>VAT Number <span style="font-weight:400;color:var(--text-muted);font-size:11px;">(shown on quotes if entered)</span></label>
+                    <label>VAT Number <span style="font-weight:400;color:var(--text-muted);font-size:11px;">(shown on estimates if entered)</span></label>
                     <input id="set-vat-number" placeholder="GB 123 4567 89" autocomplete="off">
                 </div>
             </div>
             <div class="form-card" style="margin-top:12px;">
                 <div class="form-section-label">Enquiry Link</div>
-                <div style="font-size:13px;color:#94a3b8;line-height:1.5;margin-bottom:12px;">Share your link on your website, Facebook, Instagram or business cards. Customers fill in a short form — the job lands straight in your TileIQ inbox with all the details ready to quote.</div>
+                <div style="font-size:13px;color:#94a3b8;line-height:1.5;margin-bottom:12px;">Share your link on your website, Facebook, Instagram or business cards. Customers fill in a short form — the job lands straight in your TileIQ inbox with all the details ready to estimate.</div>
                 <label style="font-size:13px;font-weight:600;color:#cbd5e1;">Your unique link name</label>
                 <div style="display:flex;gap:8px;align-items:center;margin-top:6px;">
                     <input id="set-enquiry-slug" placeholder="e.g. oxfordshire-tiling" style="flex:1;" oninput="if(typeof updateEnquiryLinkPreview==='function')updateEnquiryLinkPreview()">
@@ -2666,16 +2666,9 @@
                 <div id="slug-save-msg" style="font-size:12px;color:#10b981;margin-top:6px;display:none;">✅ Enquiry link saved!</div>
             </div>
             <div class="form-card" style="margin-top:12px;">
-                <div class="form-section-label">Quote Settings</div>
-                <div class="field-group"><label>Quote Terms</label>
+                <div class="form-section-label">Estimate Settings</div>
+                <div class="field-group"><label>Estimate Terms</label>
                     <textarea id="set-terms" rows="3" placeholder="e.g. Payment due within 14 days…"></textarea>
-                </div>
-                <div class="field-group">
-                    <label>Document Type</label>
-                    <select id="set-doc-type">
-                        <option value="quote">Quote</option>
-                        <option value="estimate">Estimate</option>
-                    </select>
                 </div>
                 <div class="field-group">
                     <label>Follow-up Reminder <span style="font-weight:400;color:var(--text-muted);font-size:11px;">(days after sending)</span></label>
@@ -2690,12 +2683,12 @@
                     </select>
                 </div>
                 <div class="field-group">
-                    <label>Show cost breakdown on quotes? <span style="font-weight:400;color:var(--text-muted);font-size:11px;">(materials/labour split)</span></label>
+                    <label>Show cost breakdown on estimates? <span style="font-weight:400;color:var(--text-muted);font-size:11px;">(materials/labour split)</span></label>
                     <select id="set-hide-breakdown">
                         <option value="false">Yes – show materials &amp; labour split</option>
                         <option value="true">No – show project price only</option>
                     </select>
-                    <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Turn this off to send clients a single project price, with no materials or labour costs itemised. You can still override this per quote.</div>
+                    <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Turn this off to send clients a single project price, with no materials or labour costs itemised. You can still override this per estimate.</div>
                 </div>
             </div>
             <div class="form-card" style="margin-top:12px;">
@@ -2736,7 +2729,7 @@
                 </div>
             </div>
             <div class="form-card" style="margin-top:12px;">
-                <div class="form-section-label">Bank Details <span style="font-weight:400;color:var(--text-muted);font-size:11px;">(shown on quotes/estimates)</span></div>
+                <div class="form-section-label">Bank Details <span style="font-weight:400;color:var(--text-muted);font-size:11px;">(shown on estimates/invoices)</span></div>
                 <div class="field-group"><label>Bank Name</label><input id="set-bank-name" type="text" placeholder="e.g. Barclays"></div>
                 <div class="field-group"><label>Account Name</label><input id="set-bank-account-name" type="text" placeholder="Your business name"></div>
                 <div class="field-group"><label>Sort Code</label><input id="set-bank-sort-code" type="text" placeholder="00-00-00" maxlength="8"></div>
@@ -2996,7 +2989,7 @@
             <div class="form-card" style="margin-top:12px;">
                 <div class="form-section-label">Your Day</div>
                 <div class="field-group" style="margin-bottom:0;">
-                    <label>Flag enquiries as going cold after <span style="font-weight:400;color:var(--text-muted);font-size:11px;">(no quote sent yet)</span></label>
+                    <label>Flag enquiries as going cold after <span style="font-weight:400;color:var(--text-muted);font-size:11px;">(no estimate sent yet)</span></label>
                     <select id="set-stale-enquiry-days">
                         <option value="2">2 days</option>
                         <option value="3">3 days</option>
@@ -3040,7 +3033,7 @@
                 <div class="form-section-label" onclick="TQA.titleTap()">Analytics</div>
                 <label class="checkbox-label" style="align-items:flex-start;">
                     <input type="checkbox" id="set-analytics-consent" onchange="TQA.setConsent(this.checked ? 'granted' : 'denied')">
-                    <span>Share usage statistics<br><span style="font-size:12px;color:var(--text-muted);">Which screens and features you use, where you stop, and screen recordings with all text, typing and photos hidden, linked to your account, so TileIQ can be made easier to use (TileIQ, PostHog and Google Analytics). Never your customers, quotes or prices.</span></span>
+                    <span>Share usage statistics<br><span style="font-size:12px;color:var(--text-muted);">Which screens and features you use, where you stop, and screen recordings with all text, typing and photos hidden, linked to your account, so TileIQ can be made easier to use (TileIQ, PostHog and Google Analytics). Never your customers, estimates or prices.</span></span>
                 </label>
                 <div id="set-analytics-internal-row" style="display:none;margin-top:10px;font-size:12px;font-weight:700;color:#f59e0b;">
                     🧪 Internal testing mode is ON for this device
@@ -3063,7 +3056,7 @@
 <div id="screen-quote" class="screen hidden">
     <header class="app-header"><div class="header-row">
         <button onclick="goJob()" class="btn-back">← Back</button>
-        <h2 id="quote-screen-title" class="header-title">Quote</h2>
+        <h2 id="quote-screen-title" class="header-title">Estimate</h2>
         <div style="display:flex;gap:6px;">
             <button onclick="previewQuote()" class="btn-secondary" style="padding:8px 14px;font-size:14px;">👁 Preview</button>
             <button id="quote-send-btn" onclick="sendQuote()" class="btn-primary" style="padding:8px 14px;font-size:14px;">📤 Send</button>
@@ -3109,7 +3102,7 @@
             <div id="ai-box"></div>
             <div class="field-group" style="margin-top:10px;">
                 <label style="display:flex;justify-content:space-between;align-items:center;">
-                    <span>Quote Description</span>
+                    <span>Estimate Description</span>
                     <button onclick="clearQuoteDesc()" style="background:none;border:none;color:#64748b;font-size:12px;cursor:pointer;">✕ Clear</button>
                 </label>
                 <textarea id="quote-desc-edit" rows="4" placeholder="Type your own description or generate one above…"
@@ -3121,7 +3114,7 @@
         <button id="quote-convert-btn" onclick="convertToInvoice()" class="btn-secondary" style="width:100%;padding:14px;font-size:15px;margin-bottom:12px;">🧾 Convert to Invoice</button>
         <div id="invoice-status-bar" style="display:none;margin-bottom:12px;"></div>
         <div id="accounting-export-section" style="display:none;">
-            <div style="font-size:12px;font-weight:700;color:var(--text-muted);letter-spacing:0.05em;margin-bottom:8px;">EXPORT QUOTE</div>
+            <div style="font-size:12px;font-weight:700;color:var(--text-muted);letter-spacing:0.05em;margin-bottom:8px;">EXPORT ESTIMATE</div>
             <button id="btn-freeagent" onclick="freeAgentConnect()" class="btn-secondary" style="display:none;width:100%;margin-bottom:6px;">🔗 FreeAgent</button>
             <button id="btn-qbo" onclick="qboConnect()" class="btn-secondary" style="display:none;width:100%;margin-bottom:6px;border-color:#2CA01C;color:#2CA01C;">🔗 QuickBooks</button>
             <button id="btn-xero" onclick="xeroConnect()" class="btn-secondary" style="display:none;width:100%;margin-bottom:6px;border-color:#13B5EA;color:#13B5EA;">🔗 Xero</button>
@@ -3149,7 +3142,7 @@
             <div style="font-size:12px;font-weight:700;color:#64748b;letter-spacing:.05em;margin-bottom:6px;">WHAT WE COLLECT</div>
             <div style="font-size:14px;color:#cbd5e1;line-height:1.6;margin-bottom:16px;">
                 Your email address, company details, jobs, customer names and contact details, and device push notification token.
-                If you allow it (Settings → Analytics), anonymous usage statistics — which screens and features are used — are shared with Google Analytics. This is off until you accept, never includes your customers, quotes or prices, and you can switch it off at any time.
+                If you allow it (Settings → Analytics), anonymous usage statistics — which screens and features are used — are shared with Google Analytics. This is off until you accept, never includes your customers, estimates or prices, and you can switch it off at any time.
             </div>
             <div style="font-size:12px;font-weight:700;color:#64748b;letter-spacing:.05em;margin-bottom:6px;">HOW IT'S STORED</div>
             <div style="font-size:14px;color:#cbd5e1;line-height:1.6;margin-bottom:16px;">
@@ -4367,7 +4360,7 @@
 <div id="screen-quote-preview" class="screen hidden">
     <header class="app-header"><div class="header-row">
         <button onclick="closeQuotePreview()" class="btn-back">✕ Close</button>
-        <h2 id="quote-preview-title" class="header-title">Quote Preview</h2>
+        <h2 id="quote-preview-title" class="header-title">Estimate Preview</h2>
         <button id="quote-preview-send-btn" onclick="closeQuotePreview();sendQuote()" class="btn-primary" style="padding:8px 14px;font-size:13px;">📤 Send</button>
     </div></header>
     <div class="page-body">
