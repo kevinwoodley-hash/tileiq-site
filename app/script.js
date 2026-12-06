@@ -1929,6 +1929,22 @@ const SB_URL = "https://lzwmqabxpxuuznhbpewm.supabase.co";
 const SB_KEY = "sb_publishable_bbLOe7wwtEWJhRxXZEKuuQ_QANTrsyr";
 const IS_NATIVE = typeof Capacitor !== "undefined" && Capacitor.isNativePlatform?.();
 
+// Website Google/Apple sign-in: Supabase sends the browser back to this page with the tokens
+// (or an error) in the address, #access_token=...&refresh_token=... . Read them now, before the
+// Supabase client below starts, because it clears them from the address once it has them. The
+// startup check further down finishes the sign-in from these (see _finishWebOAuthReturn); it
+// used to only look for an already-saved session, so the tiler landed back on the sign-in screen.
+const _webOAuthReturn = (() => {
+    if (IS_NATIVE) return null;
+    try {
+        const p = new URLSearchParams(location.hash.replace(/^#/, ""));
+        const q = new URLSearchParams(location.search);
+        const get = k => p.get(k) || q.get(k);
+        if (!get("access_token") && !get("error_description") && !get("error")) return null;
+        return { accessToken: get("access_token"), refreshToken: get("refresh_token"), expiresIn: get("expires_in"),
+                 error: get("error_description") || get("error") };
+    } catch (_) { return null; }
+})();
 const sb = supabase.createClient(SB_URL, SB_KEY, {
     auth: {
         redirectTo: IS_NATIVE
@@ -2390,6 +2406,18 @@ async function authSocialSignIn(provider, screenPrefix) {
     } catch(e) {
         authShowError(errorId, "Could not connect. Check your internet connection and try again.");
     }
+}
+
+// Website: finish a Google/Apple sign-in from the tokens Supabase put in the address
+// (captured in _webOAuthReturn), the same way the apps do from tileiq://oauth-callback.
+function _finishWebOAuthReturn() {
+    const r = _webOAuthReturn;
+    // Take the tokens out of the address bar (and out of the browser history)
+    try { history.replaceState(null, "", location.pathname + location.search.replace(/[?&](access_token|refresh_token|expires_in|expires_at|token_type|provider_token|provider_refresh_token|type|error|error_code|error_description)=[^&]*/g, "").replace(/^&/, "?")); } catch (_) {}
+    if (r.accessToken) { completeOAuthSignIn(r.accessToken, r.refreshToken, r.expiresIn); return; }
+    show("screen-signin");
+    initBiometricButton();
+    authShowError("signin-error", "Sign in didn't finish: " + String(r.error || "unknown error").replace(/\+/g, " "));
 }
 
 // Finishes a Google/Apple sign-in once tileiq://oauth-callback delivers the
@@ -3423,6 +3451,8 @@ async function loadUserData() {
     // The website demo must always open the shared demo account (see setRealSessionAsideForDemo)
     if (isWebDemo()) await setRealSessionAsideForDemo();
     else await restoreSessionAfterDemo();
+
+    if (_webOAuthReturn && !isWebDemo()) { _finishWebOAuthReturn(); return; }
 
     if (localStorage.getItem("tileiq-signed-out")) {
         show("screen-signin");
