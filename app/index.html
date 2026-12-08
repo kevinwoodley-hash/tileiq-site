@@ -1298,14 +1298,6 @@
             <button id="stype-btn-shower" onclick="rmSelectType('shower')" class="stype-btn">🚿<br><span>Shower</span></button>
         </div>
 
-        <!-- NAME -->
-        <div class="form-card" style="margin-bottom:8px;">
-            <div class="field-group" style="margin-bottom:0;">
-                <label>Room Name <span style="font-weight:400;text-transform:none;">(optional)</span></label>
-                <input id="rm-name" placeholder="e.g. Main Bathroom" oninput="rmCalc()">
-            </div>
-        </div>
-
         <!-- MEASUREMENTS -->
         <div id="rm-step-measurements" style="margin-bottom:8px;">
         <div id="rm-form-room" class="measure-form">
@@ -1345,6 +1337,9 @@
             </div>
         </div><!-- /measurements card -->
 
+        <!-- What's included (Dec 2026): the existing section buttons, under a heading, straight after the
+             measurements. Same buttons, same behaviour (renderRoomJumpNav / jumpToSection in script.js). -->
+        <div class="rm-included-head">What’s included in this job?<span>Tap any to add it — its details open below.</span></div>
         <div class="rm-jump-nav" id="rm-jump-nav-room"></div>
 
         <div class="form-card" style="margin-bottom:8px;">
@@ -1769,6 +1764,9 @@
             </div>
         </div>
 
+        <!-- What's included (Dec 2026): the existing section buttons, under a heading, straight after the
+             measurements. Same buttons, same behaviour (renderRoomJumpNav / jumpToSection in script.js). -->
+        <div class="rm-included-head">What’s included in this job?<span>Tap any to add it — its details open below.</span></div>
         <div class="rm-jump-nav" id="rm-jump-nav-floor"></div>
         <div class="form-card" style="margin-bottom:8px;">
             <div class="field-group" style="margin-bottom:6px;">
@@ -2040,6 +2038,9 @@
             </div>
         </div>
 
+        <!-- What's included (Dec 2026): the existing section buttons, under a heading, straight after the
+             measurements. Same buttons, same behaviour (renderRoomJumpNav / jumpToSection in script.js). -->
+        <div class="rm-included-head">What’s included in this job?<span>Tap any to add it — its details open below.</span></div>
         <div class="rm-jump-nav" id="rm-jump-nav-wall"></div>
         <div class="form-card" style="margin-bottom:8px;">
             <div class="field-group" style="margin-bottom:6px;">
@@ -2231,6 +2232,9 @@
             </div>
         </div>
 
+        <!-- What's included (Dec 2026): the existing section buttons, under a heading, straight after the
+             measurements. Same buttons, same behaviour (renderRoomJumpNav / jumpToSection in script.js). -->
+        <div class="rm-included-head">What’s included in this job?<span>Tap any to add it — its details open below.</span></div>
         <div class="rm-jump-nav" id="rm-jump-nav-shower"></div>
         <div class="form-card" style="margin-bottom:8px;">
             <div class="rm-section-toggle" onclick="toggleCollapse('niches-sh')" id="collapse-toggle-niches-sh">
@@ -2477,6 +2481,15 @@
                         </div>
                     </div>
                 </div>
+            </div>
+        </div>
+
+        <!-- NAME: last, after the measurements and options (Dec 2026). Optional: left empty it's
+             Floor / Walls / Shower / Room (defaultRoomName in script.js). -->
+        <div class="form-card" style="margin-bottom:8px;">
+            <div class="field-group" style="margin-bottom:0;">
+                <label>Room Name <span style="font-weight:400;text-transform:none;">(optional)</span></label>
+                <input id="rm-name" placeholder="e.g. Main Bathroom" oninput="rmCalc()">
             </div>
         </div>
 

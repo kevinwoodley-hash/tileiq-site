@@ -9081,7 +9081,7 @@ function renderJobView() {
         const rArea = surfaces.reduce((a, s) => a + (s.area || 0), 0);
         let rLabOpts = null;
         if (r.labourType === "day") rLabOpts = { type:"day", days: r.days||1, dayRate: r.dayRate||settings.dayRate||200, totalArea:rArea };
-        surfaces.forEach(s => { s.tileType = s.tileType || r.tileType || "ceramic"; calcSurface(s, rCt, rLabOpts); });
+        surfaces.forEach(s => { s.tileType = s.tileType || r.tileType || "ceramic"; calcSurface(s, rCt, rLabOpts); }); poolTankingKits(surfaces);
 
         const wallM2  = surfaces.filter(s => s.type === "wall").reduce((a, s) => a + (s.area || 0), 0);
         const floorM2 = surfaces.filter(s => s.type === "floor").reduce((a, s) => a + (s.area || 0), 0);
@@ -9111,7 +9111,7 @@ function renderJobView() {
 
         const hasTanking  = surfaces.some(s => s.tanking);
         const hasPrimer   = surfaces.some(s => s.primer);
-        const tankingCost = surfaces.reduce((a,s) => { if (!s.tanking) return a; const kits = Math.ceil((s.area||0) / 6); return a + kits * tankingKitPrice() + (s.area||0) * (parseFloat(settings?.tankingLabour)||8); }, 0);
+        const tankingCost = surfaces.reduce((a,s) => { if (!s.tanking) return a; const kits = s.tankingKits ?? Math.ceil((s.area||0) / 6); return a + kits * tankingKitPrice() + (s.area||0) * (parseFloat(settings?.tankingLabour)||8); }, 0);
         const primerCost  = surfaces.reduce((a,s) => a + (s.primer  ? (s.area||0) * (parseFloat(settings?.primerPrice)||3.5) : 0), 0);
         const matSchedule = [
             adhBags   > 0 ? `Adhesive: ${adhBags} × 20kg`                                       : "",
@@ -9163,7 +9163,7 @@ function renderJobView() {
         const ct = r.tileSupply === "customer";
         const totalArea = (r.surfaces||[]).reduce((a,s) => a+(s.area||0), 0);
         const labourOpts = r.labourType === "day" ? {type:"day", days:r.days||1, dayRate:r.dayRate||settings.dayRate||200, totalArea} : null;
-        (r.surfaces||[]).forEach(s => { s.tileType = s.tileType || r.tileType || "ceramic"; calcSurface(s, ct, labourOpts); });
+        (r.surfaces||[]).forEach(s => { s.tileType = s.tileType || r.tileType || "ceramic"; calcSurface(s, ct, labourOpts); }); poolTankingKits((r.surfaces||[]));
         const c = roomCostLines(r);
         totalMats    += c.mats;
         totalLabour  += c.lab + c.ufh;   // no separate UFH line on the Job Total, so it sits in Labour
@@ -10006,7 +10006,8 @@ function goAddRoom() {
     setLabourType("m2");
     rmSelectType("room");
     show("screen-room");
-    setTimeout(() => document.getElementById("rm-name").focus(), 100);
+    // Opens at the top ("What are you tiling?"). The room name is optional and now last on the
+    // screen, so it's no longer focused on opening: that scrolled to the bottom and raised the keyboard.
 }
 
 
@@ -10101,7 +10102,8 @@ function goAddRoomFromEnquiry() {
     }
 
     show("screen-room");
-    setTimeout(() => document.getElementById("rm-name").focus(), 100);
+    // Opens at the top ("What are you tiling?"). The room name is optional and now last on the
+    // screen, so it's no longer focused on opening: that scrolled to the bottom and raised the keyboard.
 }
 
 // The partial demo job's "Now add the tiling work →" CTA — pre-fills the
@@ -11591,6 +11593,35 @@ function buildSurfaces() {
 }
 
 /* ─── COST CALCULATION for a single surface ─── */
+// Tanking kits are bought for the room, not wall by wall: a 4.41m² shower (2.52 + 1.89m²) needs
+// one 6m² kit, not one per wall. calcSurface() prices each surface on its own; run this over a
+// room's surfaces afterwards to count kits for the room's whole tanked area and share them out
+// (whole kits, by area) so each surface's prep/total still adds up to the room's.
+function poolTankingKits(surfaces) {
+    const tanked = (surfaces || []).filter(s => s && s.tanking && (s.area || 0) > 0 && s.tankingKitUnit > 0);
+    if (tanked.length < 2) return;
+    const coverM2 = 6;
+    const totalArea = tanked.reduce((a, s) => a + s.area, 0);
+    const roomKits = Math.ceil(totalArea / coverM2);
+    if (roomKits === tanked.reduce((a, s) => a + (s.tankingKits || 0), 0)) return;
+    // Whole kits by largest remainder, so the shares add up to roomKits exactly
+    const shares = tanked.map(s => { const q = roomKits * s.area / totalArea; return { s, k: Math.floor(q), r: q - Math.floor(q) }; });
+    let left = roomKits - shares.reduce((a, x) => a + x.k, 0);
+    shares.slice().sort((a, b) => b.r - a.r || b.s.area - a.s.area).forEach(x => { if (left > 0) { x.k++; left--; } });
+    shares.forEach(({ s, k }) => {
+        const delta = (k - (s.tankingKits || 0)) * s.tankingKitUnit;
+        s.tankingKits = k;
+        s.prepCost += delta;
+        s.prepMatCost += delta;
+        s.total = (parseFloat(s.total) + delta).toFixed(2);
+        const i = (s.prepLines || []).findIndex(l => l.startsWith("Tanking Kit:"));
+        const line = k > 0
+            ? `Tanking Kit: ${k} kit${k !== 1 ? "s" : ""} × ${currencySymbol()}${(s.tankingKitUnit).toFixed(2)} (room needs ${roomKits} for ${fmtArea(totalArea)}${areaUnit()}) = ${currencySymbol()}${(k * s.tankingKitUnit).toFixed(2)}`
+            : `Tanking Kit: covered by the room's ${roomKits} kit${roomKits !== 1 ? "s" : ""} (${fmtArea(totalArea)}${areaUnit()} tanked)`;
+        if (i >= 0) s.prepLines[i] = line;
+    });
+}
+
 function calcSurface(s, customerTiles, labourOpts) {
     const S = settings;
 
@@ -11647,7 +11678,10 @@ function calcSurface(s, customerTiles, labourOpts) {
     s.levelWedges = Math.ceil(s.levelClips * 0.25);
 
 const tileUnitPrice = (s.tileCostOverride && s.tileCostOverride > 0) ? s.tileCostOverride : S.tilePrice;
-    const tileCost = customerTiles ? 0 : s.area * tileUnitPrice;
+    // Tiles are charged on what has to be bought: the area plus wastage, the same m² the
+    // materials list orders ("8.6m² tiles (7.68m² + 0.92m² 12% wastage)"), not the bare area.
+    s.tileOrderM2 = s.area * wasteFactor;
+    const tileCost = customerTiles ? 0 : s.tileOrderM2 * tileUnitPrice;
     // Price adhesive/grout pro-rata by kg
     const groutCost = (totalGroutKg / bagSize) * bagPrice;
     const adhUnitPrice = adhUnitPriceOf(s);
@@ -11655,6 +11689,7 @@ const tileUnitPrice = (s.tileCostOverride && s.tileCostOverride > 0) ? s.tileCos
     const matRaw    = tileCost + groutCost + adhCost;
     const mult     = 1 + markupPctOf(s) / 100;
     s.materialSell = matRaw * mult;
+    s.tileSell     = tileCost * mult;   // the Wall Tiles / Floor Tiles lines on the estimate
 
     // Labour: separate wall/floor rates + tile type multiplier
     const tileTypeMult = S.tileRates ? (S.tileRates[s.tileType || "ceramic"] || 1.0) : 1.0;
@@ -11753,6 +11788,7 @@ const tileUnitPrice = (s.tileCostOverride && s.tileCostOverride > 0) ? s.tileCos
         const kitCoverM2 = 6;
         const kits       = Math.ceil(s.area / kitCoverM2);
         const kitCost    = kits * kitPrice * mult;
+        s.tankingKitUnit = kitPrice * mult;   // poolTankingKits() re-shares kits across the room
         const labRate    = parseFloat(S.tankingLabour) || 8;
         const labCost    = s.area * labRate;
         const c          = kitCost + labCost;
@@ -12421,7 +12457,7 @@ function rmCalc() {
     // dropdown) so a feature wall or a second floor area can be a different tile
     // from the rest of the room — only fall back to the shared room-level value
     // for the main surfaces, which never set their own.
-    surfaces.forEach(s => { s.tileType = s.tileType || tileTypeVal; calcSurface(s, ct, labourOpts); });
+    surfaces.forEach(s => { s.tileType = s.tileType || tileTypeVal; calcSurface(s, ct, labourOpts); }); poolTankingKits(surfaces);
 
     const extraZone  = currentSurfType === "floor" ? "f" : currentSurfType === "wall" ? "w" : currentSurfType === "shower" ? "sh" : "r";
     const extraCost  = extraWorkTotal(extraZone);
@@ -12545,7 +12581,7 @@ function saveRoom() {
     // same as the live rmCalc() preview already does. This used to
     // unconditionally overwrite every surface, silently discarding those
     // per-surface choices the moment the room was actually saved.
-    surfaces.forEach(s => { s.tileType = s.tileType || tileType; calcSurface(s, ct, labourOpts); });
+    surfaces.forEach(s => { s.tileType = s.tileType || tileType; calcSurface(s, ct, labourOpts); }); poolTankingKits(surfaces);
 
     // Extra Work is a repeatable list now — combine the rows into the flat
     // extraWorkDesc/extraWorkCost fields everything else (PDF, quote text,
@@ -12572,9 +12608,12 @@ function saveRoom() {
     const roomWid = parseFloat(document.getElementById("rm-r-width")?.value)  || 0;
     const roomHei = parseFloat(document.getElementById("rm-r-height")?.value) || 0;
     const floorSurf = surfaces.find(s => s.type === "floor");
-    const sealL = roomLen || (floorSurf ? (floorSurf.length || Math.sqrt(floorSurf.area || 0)) : 0);
-    const sealW = roomWid || (floorSurf ? (floorSurf.width  || Math.sqrt(floorSurf.area || 0)) : 0);
-    const sealH = roomHei || (surfaces.find(s => s.type === "wall")?.height || 2.4);
+    // Sealant on the saved room uses the same dimensions as the live total (readSealantFromForm):
+    // a Shower has no Full Room length/width and usually no floor surface, so without this its
+    // floor-perimeter sealant was in the form's total but dropped from the saved room and estimate.
+    const sealL = (sealForm && sealForm.length) || roomLen || (floorSurf ? (floorSurf.length || Math.sqrt(floorSurf.area || 0)) : 0);
+    const sealW = (sealForm && sealForm.width)  || roomWid || (floorSurf ? (floorSurf.width  || Math.sqrt(floorSurf.area || 0)) : 0);
+    const sealH = (sealForm && sealForm.height) || roomHei || (surfaces.find(s => s.type === "wall")?.height || 2.4);
 
     // Compute sealant cost now so it flows into room.total
     const roomSealCost = sealForm ? calcSealantCost(sealForm) : 0;
@@ -12703,7 +12742,7 @@ async function exportAllData() {
                 const rArea = surfaces.reduce((a, s) => a + (s.area || 0), 0);
                 let labOpts = null;
                 if (room.labourType === "day") labOpts = { type:"day", days: room.days||1, dayRate: room.dayRate||settings.dayRate||200, totalArea: rArea };
-                surfaces.forEach(s => { s.tileType = s.tileType || room.tileType || "ceramic"; calcSurface(s, ct, labOpts); });
+                surfaces.forEach(s => { s.tileType = s.tileType || room.tileType || "ceramic"; calcSurface(s, ct, labOpts); }); poolTankingKits(surfaces);
                 const parts = roomPriceParts(room);
                 totalMats  += parts.materials - parts.prepMat;
                 totalLab   += parts.labour - parts.prepLab;
@@ -14434,7 +14473,7 @@ function renderMaterials() {
         if (room.labourType === "day") {
             labourOpts = { type:"day", days: room.days||1, dayRate: room.dayRate||settings.dayRate||200, totalArea };
         }
-        surfaces.forEach(s => { s.tileType = s.tileType || room.tileType || "ceramic"; calcSurface(s, ct, labourOpts); });
+        surfaces.forEach(s => { s.tileType = s.tileType || room.tileType || "ceramic"; calcSurface(s, ct, labourOpts); }); poolTankingKits(surfaces);
 
         const wallM2  = surfaces.filter(s => s.type==="wall").reduce((a,s)=>a+(s.area||0),0);
         const floorM2 = surfaces.filter(s => s.type==="floor").reduce((a,s)=>a+(s.area||0),0);
@@ -14471,7 +14510,7 @@ function renderMaterials() {
             if (s.tanking) {
                 const kp = tankingKitPrice();
                 const lr = parseFloat(settings?.tankingLabour||8);
-                const nk = s.tankingKits || Math.ceil(s.area/6);
+                const nk = s.tankingKits ?? Math.ceil(s.area/6);
                 prepItems.push(`Tanking: ${nk} kit${nk!==1?"s":""} ${currencySymbol()}${(nk*kp).toFixed(2)} + labour ${currencySymbol()}${(s.area*lr).toFixed(2)}`);
             }
             else {
@@ -14627,7 +14666,7 @@ function renderQuote() {
         }
 
         // Ensure all quantities/prices are up to date
-        surfaces.forEach(s => { s.tileType = s.tileType || room.tileType || "ceramic"; calcSurface(s, ct, labourOpts); });
+        surfaces.forEach(s => { s.tileType = s.tileType || room.tileType || "ceramic"; calcSurface(s, ct, labourOpts); }); poolTankingKits(surfaces);
 
         // Totals for overall summary
         totalMats      += surfaces.reduce((a, s) => a + (s.materialSell || 0), 0);
@@ -14638,8 +14677,7 @@ function renderQuote() {
         quoteMaterials += qParts.materials;
         quoteLabour    += qParts.labour;
         surfaces.forEach(s => {
-            const tup = (s.tileCostOverride && s.tileCostOverride > 0) ? s.tileCostOverride : settings.tilePrice;
-            const tc = ct ? 0 : tup * s.area * (1 + markupPctFor(j)/100);
+            const tc = ct ? 0 : (s.tileSell || 0);   // set by calcSurface(), wastage included
             if (s.type === "wall")  totalWallTilesQ  += tc;
             if (s.type === "floor") totalFloorTilesQ += tc;
         });
@@ -14719,7 +14757,7 @@ function renderQuote() {
         }
 
         // Surface calcs already run above in roomBreakdownRows, but run again defensively
-        surfaces.forEach(s => { s.tileType = s.tileType || room.tileType || "ceramic"; calcSurface(s, ct, labourOpts); });
+        surfaces.forEach(s => { s.tileType = s.tileType || room.tileType || "ceramic"; calcSurface(s, ct, labourOpts); }); poolTankingKits(surfaces);
 
         const cbBoards   = surfaces.reduce((a, s) => a + (s.cementBoards || 0), 0);
         const levelBags  = surfaces.reduce((a, s) => a + (s.levelBags || 0), 0);
@@ -14852,6 +14890,17 @@ function renderQuote() {
             ${applyVat ? `<div class="quote-total-row"${rc ? ' style="color:var(--muted);"' : ""}><span>${taxLabel()} (20%)${rc ? " reverse charge" : ""}</span><span>${currencySymbol()}${vatAmt.toFixed(2)}</span></div>` : ""}
             <div class="quote-total-row quote-grand"><span>${c ? "Invoice total" : "Total"}</span><span>${total}</span></div>
         </div>
+        ${(() => {
+            if (!isInvoice) return "";
+            const paid = finInvoicePaidLines(j);
+            if (!paid) return "";
+            const duePence = c ? (c.ratePct > 0 ? c.payablePence : c.totalPence) : Math.round(grand * 100);
+            const bal = duePence - paid.paidPence;
+            return `<div class="quote-totals" id="quote-paid">
+                ${paid.lines.map(l => `<div class="quote-total-row"><span>${esc(l.label)}</span><span>${l.pence < 0 ? "-" : ""}${P(Math.abs(l.pence))}</span></div>`).join("")}
+                <div class="quote-total-row quote-grand"><span>${bal < 0 ? "In credit" : "Balance due"}</span><span>${P(Math.abs(bal))}</span></div>
+            </div>`;
+        })()}
         ${rc ? `<div id="quote-reverse-charge" class="quote-terms" style="font-weight:700;color:var(--ink);">${esc(CIS_REVERSE_CHARGE_TEXT)} VAT to account for: ${P(c.vatPence)}.</div>` : ""}
         ${c ? `<div id="quote-cis" class="quote-terms" style="border-top:1px solid var(--border);padding-top:12px;margin-top:12px;">
             <div style="font-weight:700;font-size:12px;color:var(--text-muted);margin-bottom:8px;letter-spacing:0.05em;">CONSTRUCTION INDUSTRY SCHEME (CIS)</div>
@@ -15366,7 +15415,7 @@ function buildPDFDoc() {
         const totalArea = surfaces.reduce((a,s) => a + (s.area||0), 0);
         let labourOpts = null;
         if (room.labourType === "day") labourOpts = { type:"day", days: room.days||1, dayRate: room.dayRate||settings.dayRate||200, totalArea };
-        surfaces.forEach(s => { s.tileType = s.tileType || room.tileType || "ceramic"; calcSurface(s, ct, labourOpts); });
+        surfaces.forEach(s => { s.tileType = s.tileType || room.tileType || "ceramic"; calcSurface(s, ct, labourOpts); }); poolTankingKits(surfaces);
         previewTotal += roomGrandTotal(room);
         previewMaterials += roomPriceParts(room).materials;
     });
@@ -15433,7 +15482,7 @@ function buildPDFDoc() {
         const totalArea = surfaces.reduce((a,s) => a + (s.area||0), 0);
         let labourOpts = null;
         if (room.labourType === "day") labourOpts = { type:"day", days: room.days||1, dayRate: room.dayRate||settings.dayRate||200, totalArea };
-        surfaces.forEach(s => { s.tileType = s.tileType || room.tileType || "ceramic"; calcSurface(s, ct, labourOpts); });
+        surfaces.forEach(s => { s.tileType = s.tileType || room.tileType || "ceramic"; calcSurface(s, ct, labourOpts); }); poolTankingKits(surfaces);
 
         const parts      = roomPriceParts(room);
         const extraCost  = parseFloat(room.extraWorkCost||0);
@@ -15559,6 +15608,18 @@ function buildPDFDoc() {
             const note = doc.splitTextToSize(`We have CIS gross payment status: please pay in full with no CIS deduction.${settings.cisUtr ? ` Our UTR: ${settings.cisUtr}.` : ""}`, W - 24);
             doc.text(note, 12, y); y += note.length * 4 + 4;
         }
+    }
+
+    // Payments already received (deposit etc.) and the balance still due
+    const pdfPaid = isInvoice ? finInvoicePaidLines(j) : null;
+    if (pdfPaid) {
+        const P = p => `${currencySymbol()}${(p / 100).toFixed(2)}`;
+        const duePence = pdfCis ? (pdfCis.ratePct > 0 ? pdfCis.payablePence : pdfCis.totalPence) : Math.round(grand * 100);
+        const bal = duePence - pdfPaid.paidPence;
+        pdfPaid.lines.forEach(l => totRow(l.label, (l.pence < 0 ? "-" : "") + P(Math.abs(l.pence))));
+        y += 1; doc.setDrawColor(...BORDER); doc.line(totalsX, y, valX, y); y += 5;
+        totRow(bal < 0 ? "IN CREDIT" : "BALANCE DUE", P(Math.abs(bal)), true);
+        y += 4;
     }
 
     // ── Terms ────────────────────────────────────────────────────
@@ -15984,7 +16045,7 @@ async function exportFreeAgent() {
             (room.surfaces || []).forEach(s => {
                 s.tileType = s.tileType || room.tileType || "ceramic";
                 calcSurface(s, ct, rLabOpts);
-            });
+            }); poolTankingKits(room.surfaces || []);
             const parts = roomPriceParts(room);
             totalLabour    += parts.labour + parts.prepMat;
             totalMaterials += parts.materials - parts.prepMat;
@@ -16101,7 +16162,7 @@ async function exportQBO() {
             (room.surfaces || []).forEach(s => {
                 s.tileType = s.tileType || room.tileType || "ceramic";
                 calcSurface(s, ct, rLabOpts);
-            });
+            }); poolTankingKits(room.surfaces || []);
             const parts = roomPriceParts(room);
             totalLabour    += parts.labour + parts.prepMat;
             totalMaterials += parts.materials - parts.prepMat;
@@ -16283,7 +16344,7 @@ async function exportXero() {
             (room.surfaces || []).forEach(s => {
                 s.tileType = s.tileType || room.tileType || "ceramic";
                 calcSurface(s, ct, rLabOpts);
-            });
+            }); poolTankingKits(room.surfaces || []);
             const parts = roomPriceParts(room);
             totalLabour    += parts.labour + parts.prepMat;
             totalMaterials += parts.materials - parts.prepMat;
@@ -17084,6 +17145,25 @@ function finJobInvoice(j) {
     };
 }
 function finJobState(j) { return FinCore.invoiceState(finJobInvoice(j), FinStore.forJob(j.id)); }
+
+// Money already paid against a job, for the invoice: one line per payment (a payment before the
+// invoice date reads as a deposit) and the cash total, so the invoice can show the balance due.
+function finInvoicePaidLines(j) {
+    if (!j || typeof FinStore === "undefined") return null;
+    const ps = FinStore.forJob(j.id).filter(p => p.status !== "void" && p.amount_pence > 0)
+        .sort((a, b) => (a.received_on || "").localeCompare(b.received_on || ""));
+    if (!ps.length) return null;
+    const invDay = j.invoicedAt ? FinCore.localDate(new Date(j.invoicedAt)) : null;
+    let paidPence = 0;
+    const lines = ps.map(p => {
+        if (p.kind === "refund") { paidPence -= p.amount_pence; return { label: `Refunded ${finFmtDate(p.received_on)}`, pence: p.amount_pence }; }
+        paidPence += p.amount_pence;
+        // A deposit is money taken before the invoice was made (same-day deposits included)
+        const dep = !j.invoicedAt || (p.created_at ? p.created_at < j.invoicedAt : p.received_on < invDay);
+        return { label: `${dep ? "Less deposit paid" : "Less payment received"} ${finFmtDate(p.received_on)}`, pence: -p.amount_pence };
+    });
+    return { lines, paidPence };
+}
 
 // The CIS block for an invoice being drawn now, or null if this isn't a CIS job.
 // subtotal/vat/materials are the pounds the invoice prints.
@@ -19062,15 +19142,14 @@ async function buildQuoteUrl(j) {
         const rArea = surfaces.reduce((a, s) => a + (s.area || 0), 0);
         let rLabOpts = null;
         if (room.labourType === "day") rLabOpts = { type: "day", days: room.days || 1, dayRate: room.dayRate || settings.dayRate || 200, totalArea: rArea };
-        surfaces.forEach(s => { s.tileType = s.tileType || room.tileType || "ceramic"; calcSurface(s, rCt, rLabOpts); });
+        surfaces.forEach(s => { s.tileType = s.tileType || room.tileType || "ceramic"; calcSurface(s, rCt, rLabOpts); }); poolTankingKits(surfaces);
         const parts = roomPriceParts(room);
         totalMats   += parts.materials - parts.prepMat;
         totalLabour += parts.labour - parts.prepLab;
         totalPrep   += parts.prep;
         grand       += parts.total;
         surfaces.forEach(s => {
-            const tileUP2 = (s.tileCostOverride && s.tileCostOverride > 0) ? s.tileCostOverride : settings.tilePrice;
-            const tileCostS = rCt ? 0 : tileUP2 * s.area * (1 + markupPctFor(j)/100);
+            const tileCostS = rCt ? 0 : (s.tileSell || 0);   // set by calcSurface(), wastage included
             if (s.type === "wall")  totalWallTiles  += tileCostS;
             if (s.type === "floor") totalFloorTiles += tileCostS;
         });

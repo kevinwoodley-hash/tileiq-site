@@ -1348,3 +1348,19 @@ body.has-bottom-nav .sticky-actions { bottom: calc(64px + env(safe-area-inset-bo
 .nj-more > summary::before { content: "＋ "; color: var(--amber); }
 .nj-more[open] > summary::before { content: "－ "; }
 .nj-more > summary span { font-weight: 400; color: var(--muted); font-size: 13px; margin-left: 4px; }
+
+/* ── What's included in this job? (Dec 2026) ──
+   The room editor's section buttons, straight after the measurements, under a heading and a
+   little bigger so the choices are obvious. Layout only. */
+.rm-included-head {
+    font-size: 16px; font-weight: 800; color: var(--ink);
+    margin: 14px 0 2px;
+}
+.rm-included-head span {
+    display: block; font-size: 13px; font-weight: 500; color: var(--muted); margin-top: 2px;
+}
+#screen-room .rm-jump-nav { padding-top: 8px; }
+#screen-room .rm-jump-nav button {
+    font-size: 13px; padding: 9px 14px; min-height: 38px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.18);
+}
