@@ -27,6 +27,7 @@ APPLE = "https://apps.apple.com/gb/app/tileiq-pro/id6787447373"
 # Pages that get the shared header and footer, and which nav item is "current" on each.
 PAGES = {
     "404.html": None,
+    "video-guides/index.html": "videos",
     "features.html": "features",
     "contact.html": "more",
     "book-demo.html": "more",
@@ -57,6 +58,7 @@ STYLE_ONLY = ["lp/admin/index.html", "lp/full-app/index.html", "lp/quoting/index
               "lp/reviews/index.html", "lp/social-posts/index.html"]
 
 SOCIAL = {
+    "youtube": "M21.6 5.2a2.8 2.8 0 0 0-2-2C17.8 2.7 12 2.7 12 2.7s-5.8 0-7.6.5a2.8 2.8 0 0 0-2 2C2 7 2 12 2 12s0 5 .4 6.8a2.8 2.8 0 0 0 2 2c1.8.5 7.6.5 7.6.5s5.8 0 7.6-.5a2.8 2.8 0 0 0 2-2C22 17 22 12 22 12s0-5-.4-6.8ZM10 16V8l6 4-6 4Z",
     "tiktok": "M16.6 5.82s.51.5 0 0A4.278 4.278 0 0 1 15.54 3h-3.09v12.4a2.592 2.592 0 0 1-2.59 2.5c-1.42 0-2.6-1.16-2.6-2.6 0-1.72 1.66-3.01 3.37-2.48V9.66c-3.45-.46-6.47 2.22-6.47 5.64 0 3.33 2.76 5.7 5.69 5.7 3.14 0 5.69-2.55 5.69-5.7V9.01a7.35 7.35 0 0 0 4.3 1.38V7.3s-1.88.09-3.24-1.48z",
     "facebook": "M9.101 23.691v-7.98H6.627v-3.667h2.474v-2.629c0-4.108 2.505-6.365 6.108-6.365 1.99 0 3.918.354 3.918.354v3.632h-2.303c-1.799 0-2.362 1.107-2.362 2.375v2.633h4.29l-.686 3.667h-3.604v7.98H9.101z",
     "instagram": "M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z",
@@ -113,6 +115,7 @@ def header(current=None, home=False, page=""):
         {link("#leica" if home else "/#leica", "Leica Disto™", "leica")}
 {drop("calculators", "Calculators", CALCULATORS)}
         {link("/guides/", "Guides", "guides")}
+        {link("/video-guides/", "Video Guides", "videos")}
         {link("#pricing" if home else "/#pricing", "Pricing", "pricing")}
 {drop("more", "More", more)}
         <a class="btn btn-primary nav-cta nav-mobile-only" href="{DEMO}">Try TileIQ Free Online <svg class="icon btn-arrow"><use href="#i-arrow"/></svg></a>
@@ -134,7 +137,8 @@ def footer():
         f'          <a href="{url}" target="_blank" rel="noopener noreferrer" aria-label="TileIQ on {name}"><svg class="icon" width="18" height="18"><use href="#i-{key}"/></svg></a>'
         for key, name, url in [("tiktok", "TikTok", "https://www.tiktok.com/@tileiq"),
                                ("facebook", "Facebook", "https://www.facebook.com/profile.php?id=61583035084159"),
-                               ("instagram", "Instagram", "https://www.instagram.com/tile.iq")])
+                               ("instagram", "Instagram", "https://www.instagram.com/tile.iq"),
+                               ("youtube", "YouTube", "https://www.youtube.com/@tile-iq/shorts")])
     return f"""  <footer>
     <div class="container">
       <div class="footer-top">
@@ -159,6 +163,7 @@ def footer():
           <li><a href="/guides/how-much-to-charge-to-tile-a-shower/">Pricing a shower</a></li>
           <li><a href="/guides/tile-wastage-and-materials/">Tile wastage and materials</a></li>
           <li><a href="/guides/tile-adhesive-coverage/">Tile adhesive coverage</a></li>
+          <li><a href="/video-guides/">Video Guides</a></li>
           <li><a href="/guides/">All guides</a> · <a href="/blog/">Blog</a></li>
           <li><a href="https://training.tile-iq.com">Training &amp; Business Guides</a></li>
         </ul></nav>

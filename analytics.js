@@ -447,3 +447,15 @@
   else if (lsGet(CONSENT_KEY) === 'denied' && !framed) stopPostHog();
   window.tileiqConsent.onChange(function (state) { if (state === 'granted') startPostHog(); else stopPostHog(); });
 })();
+
+// Track outbound TileIQ YouTube links only after analytics consent.
+document.addEventListener('click', function(event) {
+  var link = event.target.closest && event.target.closest('a[href]');
+  if (!link || typeof window.gtag !== 'function') return;
+  var url;
+  try { url = new URL(link.href); } catch (_) { return; }
+  if (url.hostname !== 'www.youtube.com' && url.hostname !== 'youtube.com') return;
+  if (link.hasAttribute('data-video-id') && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) return;
+  if (url.pathname.indexOf('/@tile-iq') !== 0 && !link.classList.contains('video-external') && !link.hasAttribute('data-video-id')) return;
+  window.gtag('event', 'tileiq_youtube_click', {link_url: url.href, link_location: location.pathname});
+});

@@ -166,3 +166,11 @@ footer{margin-top:clamp(72px,9vw,120px);border-top:1px solid var(--line);backgro
   html{scroll-behavior:auto}
   .site-header,.nav-menu,.nav-links,.btn,.sticky-cta{transition:none}
 }
+
+/* Fit Video Guides into the existing desktop navigation. */
+@media (min-width:981px) and (max-width:1350px){
+  .nav{gap:12px}
+  .nav-links{margin-left:0;gap:0}
+  .nav-links>a,.nav-drop>button{padding-inline:7px;font-size:13px}
+  .nav-phone span{display:none}
+}

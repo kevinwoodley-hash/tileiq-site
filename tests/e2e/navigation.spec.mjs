@@ -7,7 +7,7 @@ test.describe("Header navigation", () => {
     const nav = page.locator("#site-nav");
     await expect(nav.getByRole("link", { name: "Features" })).toBeVisible();
     await expect(page.locator(".mobile-menu-btn")).toBeHidden();
-    await nav.getByRole("link", { name: "Guides" }).click();
+    await nav.getByRole("link", { name: "Guides", exact: true }).click();
     await expect(page).toHaveURL(/\/guides\/$/);
   });
 
@@ -41,7 +41,7 @@ test.describe("Header navigation", () => {
     test.skip(!isMobile, "mobile layout only");
     await page.goto("/floor-tiling-calculator/");
     await page.locator(".mobile-menu-btn").click();
-    await page.locator("#site-nav").getByRole("link", { name: "Guides" }).click();
+    await page.locator("#site-nav").getByRole("link", { name: "Guides", exact: true }).click();
     await expect(page).toHaveURL(/\/guides\/$/);
   });
 
