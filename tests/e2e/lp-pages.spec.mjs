@@ -27,6 +27,10 @@ for (const slug of SLUGS) {
       // The app says "Estimate" now; the pages should too. "Request a quote" is the real button on
       // a tiler's portfolio page, so that one stays; image descriptions aren't page text.
       expect((await page.locator("main").innerText()).replace(/Request a quote/g, "")).not.toMatch(/\bquotes?\b/i);
+      // One free offer everywhere: 14 days, matching the ads
+      const text = await page.locator("main").innerText();
+      expect(text).toContain("14 days");
+      expect(text).not.toMatch(/30[- ]day|30 days/i);
       expect(errors).toEqual([]);
     });
 

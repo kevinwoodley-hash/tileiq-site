@@ -321,7 +321,6 @@ def page(p):
               <li>No sign-up needed to start</li>
               <li>On Android and iPhone</li>
             </ul>
-            <small>After the 14 days, start a 30-day free trial through the App Store or Google Play.</small>
           </div>
           <a class="btn btn-primary btn-large" href="{demo}">Open the demo <span>→</span></a>
         </div>
