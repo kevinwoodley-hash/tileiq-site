@@ -16,12 +16,18 @@
  *   App Store Connect campaign token (pt + ct): Apple reports installs per campaign as totals only.
  * - Store links: one listener sends app_download_clicked for any Google Play / App Store
  *   link (plus the demo's existing demo_google_play_click / demo_app_store_click names).
+ * - Google Tag Manager (GTM-W5R7GHCV): loaded with Google Analytics, only after Accept, on the
+ *   website pages and the demo wrapper (not the signed-in web app, admin, or the app inside the
+ *   demo frame). It shares this dataLayer, so every tag in it sees the Consent Mode state above:
+ *   ad_storage / ad_user_data / ad_personalization stay denied. Don't add a GA4 tag for
+ *   G-274KES4P2G in the container: this file already sends it, and page views would double.
  */
 (function () {
   'use strict';
   if (window.tileiqConsent) return;                      // only ever set up once per page
 
   var GA_ID = 'G-274KES4P2G';
+  var GTM_ID = 'GTM-W5R7GHCV';                           // empty = don't load Tag Manager
   var PH_CONVERSIONS = ['book_demo_submit', 'contact_form_submit', 'sign_up', 'training_centre_register'];
   var CONSENT_KEY = 'tileiq-analytics-consent';          // 'granted' | 'denied' (unset = not asked yet)
   var INTERNAL_KEY = 'tileiq-internal';                  // '1' = this browser is internal testing
@@ -38,6 +44,8 @@
   var isDemo = qs.get('demo') === '1' || /^\/app\/demo(\.html)?\/?$/.test(location.pathname);
   var inDemoFrame = framed && qs.get('demo') === '1';    // the app inside the /app/demo wrapper
   var inApp = /^\/app(\/|$)/.test(location.pathname);
+  // Tag Manager: website pages and the demo wrapper only (same pages as PostHog below)
+  var gtmPage = !framed && !/^\/admin(\/|$)/.test(location.pathname) && (!inApp || isDemo);
 
   // ── Internal testing flag ────────────────────────────────────
   var flag = qs.get('tileiq_internal');
@@ -52,7 +60,19 @@
   push('consent', 'default', { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied' });
 
   var libraryLoaded = false;
+  var gtmLoaded = false;
   var listeners = [];
+
+  // Google's container snippet, run only once the visitor has accepted
+  function loadTagManager() {
+    if (!GTM_ID || !gtmPage || gtmLoaded) return;
+    gtmLoaded = true;
+    window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
+    var s = document.createElement('script');
+    s.async = true;
+    s.src = 'https://www.googletagmanager.com/gtm.js?id=' + GTM_ID;
+    document.head.appendChild(s);
+  }
 
   function grant() {
     window['ga-disable-' + GA_ID] = false;
@@ -66,6 +86,7 @@
       }
     };
     push('consent', 'update', { analytics_storage: 'granted' });
+    loadTagManager();
     if (libraryLoaded) return;
     libraryLoaded = true;
     var cfg = { platform_type: 'web' };                  // on every web event, including the automatic ones
