@@ -52,6 +52,13 @@ test.describe("Web app", () => {
     await page.locator("#rm-r-height").fill("2.4");
     await page.locator("#screen-room").getByRole("button", { name: "Save Room" }).click();
 
+    // First-estimate onboarding opens the estimate directly. Verify that route,
+    // then return to the job to check the room-card totals and reopen the estimate.
+    await expect(page.locator("#screen-quote")).toBeVisible();
+    await expect(page.locator("#quote-screen-title")).toHaveText("Estimate");
+    await page.locator("#screen-quote").getByRole("button", { name: "← Back", exact: true }).click();
+    await expect(page.locator("#screen-job")).toBeVisible();
+
     // The room card's Materials + Labour add up to the room total (sealant is a material)
     const card = page.locator(".room-card").first();
     await expect(card).toContainText("Main Bathroom");
@@ -86,6 +93,13 @@ test.describe("Web app", () => {
     await page.locator("#screen-room").getByRole("button", { name: "Floor Prep" }).click();
     await page.locator("#rm-r-membrane").check();
     await page.locator("#screen-room").getByRole("button", { name: "Save Room" }).click();
+
+    // First-estimate onboarding opens the estimate directly. Verify that route,
+    // then return to the job to check the room-card totals and reopen the estimate.
+    await expect(page.locator("#screen-quote")).toBeVisible();
+    await expect(page.locator("#quote-screen-title")).toHaveText("Estimate");
+    await page.locator("#screen-quote").getByRole("button", { name: "← Back", exact: true }).click();
+    await expect(page.locator("#screen-job")).toBeVisible();
 
     const card = page.locator(".room-card").first();
     const value = label => card.locator(".rcb-item", { has: page.locator(".rcb-label", { hasText: new RegExp(`^${label}$`) }) }).locator(".rcb-value");
