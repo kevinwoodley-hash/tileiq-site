@@ -729,6 +729,12 @@ const TQA = (() => {
         if (!estimateOpen) return;
         estimateOpen = false;
         track("estimate_completed", { estimate_type: estimateType(surfType, job) });
+        // The first genuine estimate: a real job (not a sample) with a measured room, and no other
+        // real job with rooms yet. Guests count too (the no-sign-up trial); a guest who then makes an
+        // account keeps their jobs, so it isn't sent again. Never from the shared demo account.
+        if (realJob(job) && (job.rooms || []).length &&
+            getRealJobs().filter(x => x !== job && (x.rooms || []).length).length === 0)
+            milestone("first_estimate_created");
     }
 
     // A quote counts as generated once per job per session, however many times it's rebuilt
@@ -779,6 +785,7 @@ const TQA = (() => {
         return t > 0 ? Math.max(0, Math.floor((Date.now() - t) / 864e5)) : undefined;
     }
     function milestone(name) {
+        if (isDemoAccount() || appMode() === "demo") return;          // demo activity isn't a tiler's milestone
         if (once("tqa-" + name + "-" + (currentUser?.id || ""), true)) track(name, { days_since_signup: daysSinceSignup() });
     }
     function jobCreated(job) {
