@@ -111,13 +111,13 @@ test.describe("Google Ads conversion measurement", () => {
   const layer = page => page.evaluate(() => window.dataLayer.map(e => (e && typeof e === "object" && "length" in e) ? Array.from(e) : e));
   const conversions = async page => (await layer(page)).filter(e => Array.isArray(e) && e[0] === "event" && e[1] === "conversion");
 
-  test("Accept grants ad measurement but never ad personalisation", async ({ page }) => {
+  test("Accept grants ad measurement and personalised ads; the default is all denied", async ({ page }) => {
     await page.goto("/");
     await banner(page).getByRole("button", { name: "Accept" }).click();
     const l = await layer(page);
     const update = l.filter(e => Array.isArray(e) && e[0] === "consent" && e[1] === "update").pop()[2];
-    expect(update).toMatchObject({ analytics_storage: "granted", ad_storage: "granted", ad_user_data: "granted" });
-    expect(update.ad_personalization).toBeUndefined();
+    expect(update).toMatchObject({ analytics_storage: "granted", ad_storage: "granted", ad_user_data: "granted", ad_personalization: "granted" });
+    expect(await page.evaluate(() => window.tileiqConsent.getAds())).toBe("granted");
     expect(l.find(e => Array.isArray(e) && e[0] === "consent" && e[1] === "default")[2].ad_personalization).toBe("denied");
     expect(l.some(e => Array.isArray(e) && e[0] === "config" && e[1] === "AW-18630996397")).toBe(true);
   });
@@ -128,7 +128,19 @@ test.describe("Google Ads conversion measurement", () => {
     await page.evaluate(() => window.gtag("event", "sign_up", { method: "website" }));
     const c = await conversions(page);
     expect(c).toHaveLength(1);
-    expect(c[0][2]).toEqual({ send_to: SEND_TO });
+    expect(c[0][2].send_to).toBe(SEND_TO);
+    expect(c[0][2].transaction_id).toMatch(/^su-/);
+  });
+
+  test("a second sign_up from the same browser sends no second conversion, even after a reload", async ({ page }) => {
+    await page.goto("/");
+    await banner(page).getByRole("button", { name: "Accept" }).click();
+    await page.evaluate(() => { window.gtag("event", "sign_up", { method: "website" }); window.gtag("event", "sign_up", { method: "app" }); });
+    expect(await conversions(page)).toHaveLength(1);
+    await page.reload();
+    await page.waitForFunction(() => typeof window.gtag === "function");
+    await page.evaluate(() => window.gtag("event", "sign_up", { method: "website" }));
+    expect(await conversions(page)).toHaveLength(0);
   });
 
   test("other events don't send a conversion", async ({ page }) => {
@@ -161,12 +173,99 @@ test.describe("Google Ads conversion measurement", () => {
     const has = await page.evaluate(() => !!(window.tileiqConsent && window.tileiqConsent.set));
     test.skip(!has, "no programmatic consent setter on this build");
     const update = (await layer(page)).filter(e => Array.isArray(e) && e[0] === "consent" && e[1] === "update").pop()[2];
-    expect(update).toMatchObject({ analytics_storage: "denied", ad_storage: "denied", ad_user_data: "denied" });
+    expect(update).toMatchObject({ analytics_storage: "denied", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" });
   });
 
   test("the banner says what Google Ads is used for", async ({ page }) => {
     await page.goto("/");
     await expect(banner(page)).toContainText("Google Ads to tell us whether our ads lead to sign-ups");
-    await expect(banner(page)).toContainText("no personalised ads");
+    await expect(banner(page)).toContainText("personalised ads");
+  });
+});
+
+test.describe("Personalised ads (remarketing) choice", () => {
+  test.use({ freshVisitor: true });
+
+  const banner = page => page.getByRole("dialog", { name: "Cookie choices" });
+  const layer = page => page.evaluate(() => window.dataLayer.map(e => (e && typeof e === "object" && "length" in e) ? Array.from(e) : e));
+  const lastUpdate = async page => (await layer(page)).filter(e => Array.isArray(e) && e[0] === "consent" && e[1] === "update").pop()[2];
+
+  test("Settings can keep analytics on and personalised ads off", async ({ page }) => {
+    await page.goto("/");
+    await banner(page).getByRole("button", { name: "Settings" }).click();
+    await banner(page).locator("#tileiq-consent-analytics").check();
+    await expect(banner(page).locator("#tileiq-consent-ads")).not.toBeChecked();
+    await banner(page).getByRole("button", { name: "Save choices" }).click();
+    expect(await lastUpdate(page)).toMatchObject({ analytics_storage: "granted", ad_storage: "granted", ad_personalization: "denied" });
+    expect(await page.evaluate(() => localStorage.getItem("tileiq-ads-personalisation"))).toBe("denied");
+    // Everything on the site still works: the demo link is there and the banner is gone
+    await expect(banner(page)).toBeHidden();
+  });
+
+  test("personalised ads can't be on without analytics", async ({ page }) => {
+    await page.goto("/");
+    await banner(page).getByRole("button", { name: "Settings" }).click();
+    await banner(page).locator("#tileiq-consent-ads").check();
+    await banner(page).getByRole("button", { name: "Save choices" }).click();
+    expect(await page.evaluate(() => [localStorage.getItem("tileiq-analytics-consent"), localStorage.getItem("tileiq-ads-personalisation")])).toEqual(["denied", "denied"]);
+    expect(await page.evaluate(() => typeof window.gtag)).toBe("undefined");
+  });
+
+  test("turning personalised ads off later sends ad_personalization denied and keeps analytics", async ({ page }) => {
+    await page.goto("/");
+    await banner(page).getByRole("button", { name: "Accept" }).click();
+    await page.locator("footer").getByRole("link", { name: "Cookie settings" }).click();
+    await expect(banner(page).locator("#tileiq-consent-ads")).toBeChecked();
+    await banner(page).locator("#tileiq-consent-ads").uncheck();
+    await banner(page).getByRole("button", { name: "Save choices" }).click();
+    expect(await lastUpdate(page)).toMatchObject({ analytics_storage: "granted", ad_personalization: "denied" });
+    await page.goto("/features");
+    await page.waitForFunction(() => typeof window.gtag === "function");
+    expect(await lastUpdate(page)).toMatchObject({ analytics_storage: "granted", ad_personalization: "denied" });
+  });
+
+  test("someone who accepted before this choice existed is asked once more, with personalised ads off meanwhile", async ({ page }) => {
+    await page.addInitScript(() => { if (!sessionStorage.getItem("seeded")) { localStorage.setItem("tileiq-analytics-consent", "granted"); sessionStorage.setItem("seeded", "1"); } });
+    await page.goto("/");
+    await expect(banner(page)).toBeVisible();
+    expect(await lastUpdate(page)).toMatchObject({ analytics_storage: "granted", ad_personalization: "denied" });
+    await banner(page).getByRole("button", { name: "Accept" }).click();
+    await page.goto("/features");
+    await expect(banner(page)).toBeHidden();
+  });
+
+  test("Reject turns both off and the site keeps working", async ({ page }) => {
+    await page.goto("/");
+    await banner(page).getByRole("button", { name: "Reject" }).click();
+    expect(await page.evaluate(() => localStorage.getItem("tileiq-ads-personalisation"))).toBe("denied");
+    const res = await page.goto("/app/demo");
+    expect(res.status()).toBeLessThan(400);
+  });
+});
+
+test.describe("pricing_viewed", () => {
+  test.use({ freshVisitor: true });
+  const banner = page => page.getByRole("dialog", { name: "Cookie choices" });
+  const events = page => page.evaluate(() => window.dataLayer.map(e => (e && typeof e === "object" && "length" in e) ? Array.from(e) : e)
+    .filter(e => Array.isArray(e) && e[0] === "event" && e[1] === "pricing_viewed"));
+
+  test("sent once when the pricing section is seen, with consent", async ({ page }) => {
+    await page.goto("/");
+    await banner(page).getByRole("button", { name: "Accept" }).click();
+    expect(await events(page)).toHaveLength(0);
+    await page.locator("#pricing").scrollIntoViewIfNeeded();
+    await expect.poll(() => events(page).then(e => e.length)).toBe(1);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.locator("#pricing").scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    expect(await events(page)).toHaveLength(1);
+  });
+
+  test("never without consent", async ({ page }) => {
+    await page.goto("/");
+    await banner(page).getByRole("button", { name: "Reject" }).click();
+    await page.locator("#pricing").scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => typeof window.gtag)).toBe("undefined");
   });
 });

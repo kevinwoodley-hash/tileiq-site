@@ -475,6 +475,9 @@ body {
       <button class="nav-item" onclick="showPage('journeys')" id="nav-journeys">
         <span class="nav-icon">🧭</span> Journeys
       </button>
+      <button class="nav-item" onclick="showPage('funnel')" id="nav-funnel">
+        <span class="nav-icon">🪜</span> Funnel
+      </button>
       <button class="nav-item" onclick="showPage('traffic')" id="nav-traffic">
         <span class="nav-icon">📈</span> Traffic
       </button>
@@ -740,6 +743,27 @@ body {
           <div id="jr-exits"><div class="loading">Loading…</div></div>
         </div>
         <div id="jr-users" style="max-width:820px;"></div>
+      </div>
+    </div>
+
+    <!-- Funnel Page: from website visit to paying, and where people drop out -->
+    <div class="page" id="page-funnel">
+      <div class="page-header">
+        <h1>Funnel</h1>
+        <p>From a website visit to a paying subscriber, and where people stop. Visits and store taps are every visitor, counted anonymously; the account steps follow the accounts created in the period (yours and the demo account left out; sample jobs don't count as estimates). People trying the app without an account show up in Google Analytics and PostHog (first_estimate_created), not here.</p>
+      </div>
+      <div style="flex:1;overflow:auto;padding:0 24px 24px;">
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px;">
+          <label for="fn-days" style="font-size:13px;">Show the last</label>
+          <select id="fn-days" onchange="loadFunnel()" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border);font-size:13px;">
+            <option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option>
+          </select>
+          <label for="fn-spend" style="font-size:13px;">Ad spend in this period (£)</label>
+          <input id="fn-spend" type="number" min="0" step="0.01" placeholder="from Google Ads / Meta" oninput="renderFunnelCosts()" style="width:150px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);font-size:13px;">
+          <button class="btn-primary" onclick="loadFunnel()" style="padding:8px 14px;">Refresh</button>
+          <span id="fn-status" style="font-size:13px;color:var(--text-muted);"></span>
+        </div>
+        <div id="fn-body" style="max-width:900px;"><div class="loading">Loading…</div></div>
       </div>
     </div>
 
@@ -1043,6 +1067,7 @@ function showPage(name) {
   if (name === 'users') loadUsersPage();
   if (name === 'journeys') loadJourneys();
   if (name === 'traffic') loadTraffic();
+  if (name === 'funnel') loadFunnel();
   if (name === 'demovisits') loadDemoVisits();
   if (name === 'backups') { if (!users.length) loadUsers().then(loadBackups); else loadBackups(); }
   if (name === 'assistant') loadAssistant();
@@ -1329,6 +1354,75 @@ function renderDemoVisits() {
       </div>
     </details>`;
   }).join('') : '<div class="card" style="font-size:13px;color:var(--text-muted);">No demo visits recorded in this period yet.</div>';
+}
+
+// ── Funnel ─────────────────────────────────────────────────────
+// Data from GET /api/admin/funnel (worker, funnel/handler.js). Ad spend is typed in here (from the
+// Google Ads and Meta dashboards) and kept in this browser only, per period; nothing is sent anywhere.
+let funnelData = null;
+async function loadFunnel() {
+  const status = document.getElementById('fn-status'), body = document.getElementById('fn-body');
+  const days = document.getElementById('fn-days').value;
+  const spend = document.getElementById('fn-spend');
+  try { spend.value = localStorage.getItem('tileiq_funnel_spend_' + days) || ''; } catch (e) {}
+  status.textContent = 'Loading…';
+  try {
+    funnelData = await api('/api/admin/funnel?days=' + days);
+    status.textContent = '';
+    const d = funnelData, top = Math.max(1, d.steps[0].count);
+    const th = 'text-align:left;padding:8px 10px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);border-bottom:1px solid var(--border);';
+    const td = 'padding:8px 10px;font-size:13px;border-bottom:1px solid var(--border);';
+    const p = v => v === null || v === undefined ? '–' : v + '%';
+    // The biggest drop between account steps: where to look first
+    const acct = d.steps.slice(2);
+    let worst = null;
+    for (let i = 1; i < acct.length; i++) if (acct[i - 1].count && (worst === null || acct[i].from_previous < worst.from_previous)) worst = acct[i];
+    body.innerHTML = `
+      <div class="card" style="margin-bottom:16px;" id="fn-steps">
+        <h2>Steps</h2>
+        ${d.steps.map(s => `<div class="fn-step" data-key="${s.key}" style="margin:10px 0;">
+          <div style="display:flex;justify-content:space-between;font-size:13px;"><span style="font-weight:600;">${jrEsc(s.label)}</span>
+            <span><b class="fn-count">${s.count}</b>${s.from_previous !== undefined ? ` <span style="color:var(--text-muted);">· ${p(s.from_previous)} of ${jrEsc(s.from_previous_label.toLowerCase())}</span>` : ''}</span></div>
+          <div style="background:#1e293b;border-radius:6px;height:10px;margin-top:4px;"><div style="background:var(--amber);height:10px;border-radius:6px;width:${Math.max(1, Math.round(s.count / top * 100))}%;"></div></div>
+        </div>`).join('')}
+        ${worst ? `<p id="fn-worst" style="margin-top:12px;">Biggest drop: <b>${jrEsc(worst.label)}</b> (${p(worst.from_previous)} of the step before). Journeys and Demo visits show what people did just before stopping.</p>` : ''}
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px;">
+        <div class="card"><div style="font-size:12px;color:var(--text-muted);">Visit → account</div><div style="font-size:28px;font-weight:800;">${p(d.rates.visit_to_account)}</div></div>
+        <div class="card"><div style="font-size:12px;color:var(--text-muted);">Account → genuine estimate</div><div style="font-size:28px;font-weight:800;">${p(d.rates.account_to_estimate)}</div></div>
+        <div class="card"><div style="font-size:12px;color:var(--text-muted);">Trial → paying</div><div style="font-size:28px;font-weight:800;" id="fn-trial-paid">${p(d.subscriptions.trial_to_paid)}</div><div style="font-size:12px;color:var(--text-muted);">${d.subscriptions.in_trial} in trial · ${d.subscriptions.paying} paying · ${d.subscriptions.lapsed} lapsed</div></div>
+        <div class="card"><div style="font-size:12px;color:var(--text-muted);">Account → paying</div><div style="font-size:28px;font-weight:800;">${p(d.rates.account_to_paying)}</div></div>
+      </div>
+      <div class="card" style="margin-bottom:16px;" id="fn-costs"></div>
+      <div class="card" style="margin-bottom:16px;"><h2>Where visitors come from</h2>
+        <p>Visits and store taps by source / medium. Which source each account came from is in Google Analytics (sign_up carries the Play install source) and PostHog.</p>
+        <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;">
+          <tr><th style="${th}">Source / medium</th><th style="${th}text-align:right;">Visits</th><th style="${th}text-align:right;">Store taps</th><th style="${th}text-align:right;">Tap rate</th></tr>
+          ${d.sources.map(r => `<tr><td style="${td}font-weight:600;">${jrEsc(r.key)}</td><td style="${td}text-align:right;">${r.visits}</td><td style="${td}text-align:right;">${r.store_clicks}</td><td style="${td}text-align:right;">${p(r.tap_rate)}</td></tr>`).join('')}
+        </table></div></div>`;
+    renderFunnelCosts();
+  } catch (e) {
+    status.textContent = '';
+    body.innerHTML = `<div class="card" style="color:#b91c1c;font-size:13px;">Couldn't load the funnel (${jrEsc(e.message)}). If this is new, check the worker with funnel/handler.js is deployed.</div>`;
+  }
+}
+function renderFunnelCosts() {
+  const box = document.getElementById('fn-costs');
+  if (!box || !funnelData) return;
+  const days = document.getElementById('fn-days').value;
+  const raw = document.getElementById('fn-spend').value;
+  try { if (raw) localStorage.setItem('tileiq_funnel_spend_' + days, raw); else localStorage.removeItem('tileiq_funnel_spend_' + days); } catch (e) {}
+  const spend = parseFloat(raw);
+  const step = k => funnelData.steps.find(s => s.key === k).count;
+  const per = n => spend > 0 && n ? '£' + (spend / n).toFixed(2) : '–';
+  box.innerHTML = `<h2>Acquisition cost</h2>
+    ${spend > 0 ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;">
+      <div><div style="font-size:12px;color:var(--text-muted);">Per account</div><div style="font-size:22px;font-weight:800;" id="fn-cpa">${per(step('accounts'))}</div></div>
+      <div><div style="font-size:12px;color:var(--text-muted);">Per genuine estimate</div><div style="font-size:22px;font-weight:800;">${per(step('first_estimate'))}</div></div>
+      <div><div style="font-size:12px;color:var(--text-muted);">Per trial or subscription</div><div style="font-size:22px;font-weight:800;">${per(step('trial_or_paid'))}</div></div>
+      <div><div style="font-size:12px;color:var(--text-muted);">Per paying subscriber</div><div style="font-size:22px;font-weight:800;" id="fn-cpp">${per(step('paying'))}</div></div>
+    </div><p style="margin-top:8px;">All ad spend divided by all results, including people who came without an ad, so treat it as an upper bound on what each one cost.</p>`
+    : '<p>Type in what you spent on ads in this period (Google Ads → Campaigns, Meta Ads Manager) to see the cost per account and per paying subscriber. It stays in this browser.</p>'}`;
 }
 
 // ── Website traffic ────────────────────────────────────────────
