@@ -22,10 +22,17 @@
  *   Don't add a GA4 tag for G-274KES4P2G in the container: this file already sends it, and page
  *   views would double. Don't add the Google Ads "Subscribe" conversion there either (see below).
  * - Google Ads conversion measurement (AW-18630996397): after Accept, ad_storage and ad_user_data
- *   are granted so Google Ads can tell whether a visit from one of our ads led to a sign-up;
- *   ad_personalization stays denied (no remarketing or personalised ads). Every sign_up event
- *   (website signup page and the web app) also sends the "Subscribe" conversion, except from
- *   browsers flagged as internal testing. Reject keeps all of it off and clears the _gcl cookies.
+ *   are granted so Google Ads can tell whether a visit from one of our ads led to a sign-up. Every
+ *   sign_up event (website signup page and the web app) also sends the "Subscribe" conversion once
+ *   per browser (with a transaction_id, so Google Ads drops repeats), never from internal testing.
+ *   Reject keeps all of it off and clears the _gcl cookies.
+ * - Personalised ads / remarketing: a separate choice (ADS_KEY). Accept turns it on along with
+ *   analytics; Settings lets the visitor keep analytics but leave personalised ads off. Only when
+ *   it's on is ad_personalization granted, which is what lets Google Ads and GA4 add this browser
+ *   to remarketing audiences. People who accepted before this choice existed are asked once more;
+ *   until they answer, ad_personalization stays denied.
+ * - pricing_viewed: sent once per page when the homepage pricing section scrolls into view (there's
+ *   no separate pricing page), for the "pricing visitors" audience.
  */
 (function () {
   'use strict';
@@ -37,6 +44,8 @@
   var ADS_SIGNUP = 'AW-18630996397/4doMCOTwzssdEK3j-bNF'; // "Subscribe" conversion, sent on sign_up
   var PH_CONVERSIONS = ['book_demo_submit', 'contact_form_submit', 'sign_up', 'training_centre_register'];
   var CONSENT_KEY = 'tileiq-analytics-consent';          // 'granted' | 'denied' (unset = not asked yet)
+  var ADS_KEY = 'tileiq-ads-personalisation';           // 'granted' | 'denied' (unset = not asked yet)
+  var ADS_SENT_KEY = 'tileiq-ads-signup-sent';           // the Subscribe conversion already went from this browser
   var INTERNAL_KEY = 'tileiq-internal';                  // '1' = this browser is internal testing
   // App Store Connect provider token (public: it's in every campaign link Apple generates).
   // Empty = App Store links are left as they are.
@@ -63,9 +72,11 @@
   // ── Consent Mode v2 ──────────────────────────────────────────
   window.dataLayer = window.dataLayer || [];
   function push() { window.dataLayer.push(arguments); }
-  // Everything starts denied. Accept grants analytics plus Google Ads conversion measurement;
-  // ad_personalization is never granted (TileIQ doesn't remarket or personalise ads).
+  // Everything starts denied. Accept grants analytics plus Google Ads conversion measurement, and
+  // ad_personalization (remarketing) only if the visitor also agreed to personalised ads.
   push('consent', 'default', { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied' });
+  push('set', 'ads_data_redaction', true);               // with ad_storage denied, ad click ids are redacted
+  function adsPersonalised() { return lsGet(CONSENT_KEY) === 'granted' && lsGet(ADS_KEY) === 'granted'; }
 
   var libraryLoaded = false;
   var gtmLoaded = false;
@@ -92,13 +103,17 @@
           window.posthog && window.posthog.__loaded) {
         try { window.posthog.capture(arguments[1], { link_location: location.pathname }); } catch (e) {}
       }
-      // Google Ads "Subscribe" conversion: one per sign_up, never from internal testing browsers
-      if (ADS_ID && arguments[0] === 'event' && arguments[1] === 'sign_up' && !isInternal()) {
-        push('event', 'conversion', { send_to: ADS_SIGNUP });
+      // Google Ads "Subscribe" conversion: once per browser, never from internal testing browsers.
+      // The transaction_id lets Google Ads drop a repeat if one still gets through (two tabs).
+      if (ADS_ID && arguments[0] === 'event' && arguments[1] === 'sign_up' && !isInternal() && !lsGet(ADS_SENT_KEY)) {
+        var tid = 'su-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+        lsSet(ADS_SENT_KEY, tid);
+        push('event', 'conversion', { send_to: ADS_SIGNUP, transaction_id: tid });
       }
     };
     push('consent', 'update', ADS_ID
-      ? { analytics_storage: 'granted', ad_storage: 'granted', ad_user_data: 'granted' }
+      ? { analytics_storage: 'granted', ad_storage: 'granted', ad_user_data: 'granted',
+          ad_personalization: adsPersonalised() ? 'granted' : 'denied' }
       : { analytics_storage: 'granted' });
     loadTagManager();
     if (libraryLoaded) return;
@@ -119,7 +134,7 @@
   }
 
   function deny() {
-    if (libraryLoaded) push('consent', 'update', { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied' });
+    if (libraryLoaded) push('consent', 'update', { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
     window['ga-disable-' + GA_ID] = true;                // Google's own kill switch for this property
     try { delete window.gtag; } catch (e) { window.gtag = undefined; }
     // Remove the analytics cookies set while consent was granted
@@ -137,9 +152,13 @@
 
   function apply(state) { if (state === 'granted') grant(); else deny(); }
 
-  function setConsent(state) {
+  // state: analytics + ad measurement. ads (optional): personalised ads; left as it is when not given,
+  // except that turning analytics off also turns personalised ads off.
+  function setConsent(state, ads) {
     state = state === 'granted' ? 'granted' : 'denied';
     lsSet(CONSENT_KEY, state);
+    if (ads !== undefined) lsSet(ADS_KEY, ads === 'granted' && state === 'granted' ? 'granted' : 'denied');
+    else if (state !== 'granted') lsSet(ADS_KEY, 'denied');
     apply(state);
     closeBanner();
     listeners.forEach(function (cb) { try { cb(state); } catch (e) {} });
@@ -150,8 +169,8 @@
 
   // The wrapper and the app inside it share one choice: follow changes made in the other frame/tab
   window.addEventListener('storage', function (e) {
-    if (e.key !== CONSENT_KEY) return;
-    apply(e.newValue === 'granted' ? 'granted' : 'denied');
+    if (e.key !== CONSENT_KEY && e.key !== ADS_KEY) return;
+    apply(lsGet(CONSENT_KEY) === 'granted' ? 'granted' : 'denied');
     if (e.newValue) closeBanner();
     listeners.forEach(function (cb) { try { cb(e.newValue); } catch (err) {} });
   });
@@ -171,10 +190,11 @@
     var btn = 'border:0;border-radius:10px;padding:11px 16px;font:700 14px system-ui,-apple-system,"Segoe UI",Arial,sans-serif;cursor:pointer;flex:1;min-width:96px;';
     el.innerHTML =
       '<div style="font-weight:800;font-size:15px;margin-bottom:6px">Cookies on TileIQ</div>' +
-      '<div style="color:#b9c2c8;margin-bottom:12px">We\'d like to use analytics to see which pages and demo features people use, so we can improve TileIQ: Google Analytics and PostHog, which record the pages you visit, where you came from and how you use them (including screen recordings with anything you type hidden), and in the demo an anonymous record of the steps you take. We\'d also like Google Ads to tell us whether our ads lead to sign-ups (no personalised ads). Nothing is collected unless you accept. <a href="/privacy" style="color:#e6af2e">Privacy policy</a></div>' +
+      '<div style="color:#b9c2c8;margin-bottom:12px">We\'d like to use analytics to see which pages and demo features people use, so we can improve TileIQ: Google Analytics and PostHog, which record the pages you visit, where you came from and how you use them (including screen recordings with anything you type hidden), and in the demo an anonymous record of the steps you take. We\'d also like Google Ads to tell us whether our ads lead to sign-ups, and to show TileIQ ads to people who have visited before (personalised ads). Nothing is collected unless you accept; Settings lets you choose. <a href="/privacy" style="color:#e6af2e">Privacy policy</a></div>' +
       '<div id="tileiq-consent-settings" style="display:' + (showSettings ? 'block' : 'none') + ';margin-bottom:12px;border-top:1px solid #2a3138;padding-top:10px">' +
         '<label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:8px;color:#8b959b"><input type="checkbox" checked disabled style="margin-top:3px"><span><b style="color:#f4f7f8">Essential</b><br>Needed for the site and app to work (signing in, saving your work). Always on.</span></label>' +
-        '<label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="tileiq-consent-analytics"' + (current === 'granted' ? ' checked' : '') + ' style="margin-top:3px"><span><b>Analytics and ad measurement</b><br><span style="color:#b9c2c8">Google Analytics and PostHog: pages visited, where you came from, clicks and screen recordings with anything you type hidden, plus in the demo an anonymous step-by-step record. Google Ads: whether a visit from one of our ads led to a sign-up. No personalised ads, and no names, emails, customer details or quote contents.</span></span></label>' +
+        '<label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="tileiq-consent-analytics"' + (current === 'granted' ? ' checked' : '') + ' style="margin-top:3px"><span><b>Analytics and ad measurement</b><br><span style="color:#b9c2c8">Google Analytics and PostHog: pages visited, where you came from, clicks and screen recordings with anything you type hidden, plus in the demo an anonymous step-by-step record. Google Ads: whether a visit from one of our ads led to a sign-up. No names, emails, customer details or quote contents.</span></span></label>' +
+        '<label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;margin-top:8px"><input type="checkbox" id="tileiq-consent-ads"' + (adsPersonalised() ? ' checked' : '') + ' style="margin-top:3px"><span><b>Personalised ads</b><br><span style="color:#b9c2c8">Lets Google show TileIQ ads to people who have visited tile-iq.com before (on Google Search, YouTube and other sites). Needs analytics to be on. Turning it off doesn\'t stop you using anything on TileIQ.</span></span></label>' +
       '</div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
         '<button type="button" data-act="accept" style="' + btn + 'background:#e6af2e;color:#111418">Accept</button>' +
@@ -183,12 +203,13 @@
       '</div>';
     el.addEventListener('click', function (e) {
       var act = e.target && e.target.getAttribute && e.target.getAttribute('data-act');
-      if (act === 'accept') setConsent('granted');
-      else if (act === 'reject') setConsent('denied');
+      if (act === 'accept') setConsent('granted', 'granted');
+      else if (act === 'reject') setConsent('denied', 'denied');
       else if (act === 'settings') {
         var panel = el.querySelector('#tileiq-consent-settings');
         if (panel.style.display === 'none') { panel.style.display = 'block'; e.target.textContent = 'Save choices'; }
-        else setConsent(el.querySelector('#tileiq-consent-analytics').checked ? 'granted' : 'denied');
+        else setConsent(el.querySelector('#tileiq-consent-analytics').checked ? 'granted' : 'denied',
+          el.querySelector('#tileiq-consent-ads').checked ? 'granted' : 'denied');
       }
     });
     (document.body || document.documentElement).appendChild(el);
@@ -198,6 +219,7 @@
   // ── Public API (used by the app's Settings and by "Cookie settings" links) ──
   window.tileiqConsent = {
     get: function () { return lsGet(CONSENT_KEY); },                 // 'granted' | 'denied' | null
+    getAds: function () { return adsPersonalised() ? 'granted' : lsGet(ADS_KEY) ? 'denied' : null; },
     set: setConsent,
     open: function () { openBanner(true); },
     onChange: function (cb) { listeners.push(cb); },
@@ -216,7 +238,8 @@
 
   whenReady(function () {
     // Ask once, on the top-level page only (the demo wrapper asks; the app inside it doesn't)
-    if (!framed && !lsGet(CONSENT_KEY)) openBanner(false);
+    // ...and once more for anyone who accepted before personalised ads were a separate choice
+    if (!framed && (!lsGet(CONSENT_KEY) || (lsGet(CONSENT_KEY) === 'granted' && !lsGet(ADS_KEY)))) openBanner(false);
     // A way back to the choice on every website page; the web app has it in Settings instead
     if (!framed && !inApp) {
       var link = document.createElement('a');
@@ -482,6 +505,23 @@
   if (lsGet(CONSENT_KEY) === 'granted') whenReady(startPostHog);
   else if (lsGet(CONSENT_KEY) === 'denied' && !framed) stopPostHog();
   window.tileiqConsent.onChange(function (state) { if (state === 'granted') startPostHog(); else stopPostHog(); });
+})();
+
+// pricing_viewed: once per page, when the homepage's pricing section is on screen (only with consent)
+(function () {
+  function watch() {
+    var el = document.getElementById('pricing');
+    if (!el || !('IntersectionObserver' in window)) return;
+    var sent = false;
+    var io = new IntersectionObserver(function (entries) {
+      if (sent || !entries.some(function (e) { return e.isIntersecting; }) || typeof window.gtag !== 'function') return;
+      sent = true;
+      io.disconnect();
+      window.gtag('event', 'pricing_viewed', { link_location: location.pathname });
+    }, { threshold: 0.3 });
+    io.observe(el);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch); else watch();
 })();
 
 // Track outbound TileIQ YouTube links only after analytics consent.
