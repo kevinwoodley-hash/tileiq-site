@@ -18,9 +18,14 @@
  *   link (plus the demo's existing demo_google_play_click / demo_app_store_click names).
  * - Google Tag Manager (GTM-W5R7GHCV): loaded with Google Analytics, only after Accept, on the
  *   website pages and the demo wrapper (not the signed-in web app, admin, or the app inside the
- *   demo frame). It shares this dataLayer, so every tag in it sees the Consent Mode state above:
- *   ad_storage / ad_user_data / ad_personalization stay denied. Don't add a GA4 tag for
- *   G-274KES4P2G in the container: this file already sends it, and page views would double.
+ *   demo frame). It shares this dataLayer, so every tag in it sees the Consent Mode state above.
+ *   Don't add a GA4 tag for G-274KES4P2G in the container: this file already sends it, and page
+ *   views would double. Don't add the Google Ads "Subscribe" conversion there either (see below).
+ * - Google Ads conversion measurement (AW-18630996397): after Accept, ad_storage and ad_user_data
+ *   are granted so Google Ads can tell whether a visit from one of our ads led to a sign-up;
+ *   ad_personalization stays denied (no remarketing or personalised ads). Every sign_up event
+ *   (website signup page and the web app) also sends the "Subscribe" conversion, except from
+ *   browsers flagged as internal testing. Reject keeps all of it off and clears the _gcl cookies.
  */
 (function () {
   'use strict';
@@ -28,6 +33,8 @@
 
   var GA_ID = 'G-274KES4P2G';
   var GTM_ID = 'GTM-W5R7GHCV';                           // empty = don't load Tag Manager
+  var ADS_ID = 'AW-18630996397';                         // Google Ads account; empty = no ad measurement
+  var ADS_SIGNUP = 'AW-18630996397/4doMCOTwzssdEK3j-bNF'; // "Subscribe" conversion, sent on sign_up
   var PH_CONVERSIONS = ['book_demo_submit', 'contact_form_submit', 'sign_up', 'training_centre_register'];
   var CONSENT_KEY = 'tileiq-analytics-consent';          // 'granted' | 'denied' (unset = not asked yet)
   var INTERNAL_KEY = 'tileiq-internal';                  // '1' = this browser is internal testing
@@ -56,7 +63,8 @@
   // ── Consent Mode v2 ──────────────────────────────────────────
   window.dataLayer = window.dataLayer || [];
   function push() { window.dataLayer.push(arguments); }
-  // TileIQ runs no advertising tags, so the ad signals stay denied whatever the choice.
+  // Everything starts denied. Accept grants analytics plus Google Ads conversion measurement;
+  // ad_personalization is never granted (TileIQ doesn't remarket or personalise ads).
   push('consent', 'default', { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied' });
 
   var libraryLoaded = false;
@@ -84,8 +92,14 @@
           window.posthog && window.posthog.__loaded) {
         try { window.posthog.capture(arguments[1], { link_location: location.pathname }); } catch (e) {}
       }
+      // Google Ads "Subscribe" conversion: one per sign_up, never from internal testing browsers
+      if (ADS_ID && arguments[0] === 'event' && arguments[1] === 'sign_up' && !isInternal()) {
+        push('event', 'conversion', { send_to: ADS_SIGNUP });
+      }
     };
-    push('consent', 'update', { analytics_storage: 'granted' });
+    push('consent', 'update', ADS_ID
+      ? { analytics_storage: 'granted', ad_storage: 'granted', ad_user_data: 'granted' }
+      : { analytics_storage: 'granted' });
     loadTagManager();
     if (libraryLoaded) return;
     libraryLoaded = true;
@@ -97,6 +111,7 @@
     push('js', new Date());
     if (isInternal()) push('set', 'user_properties', { internal_user: 'true' });
     push('config', GA_ID, cfg);
+    if (ADS_ID) push('config', ADS_ID);                  // same gtag.js library; no extra script
     var s = document.createElement('script');
     s.async = true;
     s.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA_ID;
@@ -104,13 +119,13 @@
   }
 
   function deny() {
-    if (libraryLoaded) push('consent', 'update', { analytics_storage: 'denied' });
+    if (libraryLoaded) push('consent', 'update', { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied' });
     window['ga-disable-' + GA_ID] = true;                // Google's own kill switch for this property
     try { delete window.gtag; } catch (e) { window.gtag = undefined; }
     // Remove the analytics cookies set while consent was granted
     document.cookie.split(';').forEach(function (c) {
       var name = c.split('=')[0].trim();
-      if (/^_ga(_|$)/.test(name)) {
+      if (/^_ga(_|$)/.test(name) || /^_gcl_/.test(name)) {
         var host = location.hostname, base = host.split('.').slice(-2).join('.');
         [host, '.' + host, '.' + base].forEach(function (d) {
           document.cookie = name + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/; domain=' + d;
@@ -156,10 +171,10 @@
     var btn = 'border:0;border-radius:10px;padding:11px 16px;font:700 14px system-ui,-apple-system,"Segoe UI",Arial,sans-serif;cursor:pointer;flex:1;min-width:96px;';
     el.innerHTML =
       '<div style="font-weight:800;font-size:15px;margin-bottom:6px">Cookies on TileIQ</div>' +
-      '<div style="color:#b9c2c8;margin-bottom:12px">We\'d like to use analytics to see which pages and demo features people use, so we can improve TileIQ: Google Analytics and PostHog, which record the pages you visit, where you came from and how you use them (including screen recordings with anything you type hidden), and in the demo an anonymous record of the steps you take. Nothing is collected unless you accept. <a href="/privacy" style="color:#e6af2e">Privacy policy</a></div>' +
+      '<div style="color:#b9c2c8;margin-bottom:12px">We\'d like to use analytics to see which pages and demo features people use, so we can improve TileIQ: Google Analytics and PostHog, which record the pages you visit, where you came from and how you use them (including screen recordings with anything you type hidden), and in the demo an anonymous record of the steps you take. We\'d also like Google Ads to tell us whether our ads lead to sign-ups (no personalised ads). Nothing is collected unless you accept. <a href="/privacy" style="color:#e6af2e">Privacy policy</a></div>' +
       '<div id="tileiq-consent-settings" style="display:' + (showSettings ? 'block' : 'none') + ';margin-bottom:12px;border-top:1px solid #2a3138;padding-top:10px">' +
         '<label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:8px;color:#8b959b"><input type="checkbox" checked disabled style="margin-top:3px"><span><b style="color:#f4f7f8">Essential</b><br>Needed for the site and app to work (signing in, saving your work). Always on.</span></label>' +
-        '<label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="tileiq-consent-analytics"' + (current === 'granted' ? ' checked' : '') + ' style="margin-top:3px"><span><b>Analytics</b><br><span style="color:#b9c2c8">Google Analytics and PostHog: pages visited, where you came from, clicks and screen recordings with anything you type hidden, plus in the demo an anonymous step-by-step record. No names, emails, customer details or quote contents.</span></span></label>' +
+        '<label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="tileiq-consent-analytics"' + (current === 'granted' ? ' checked' : '') + ' style="margin-top:3px"><span><b>Analytics and ad measurement</b><br><span style="color:#b9c2c8">Google Analytics and PostHog: pages visited, where you came from, clicks and screen recordings with anything you type hidden, plus in the demo an anonymous step-by-step record. Google Ads: whether a visit from one of our ads led to a sign-up. No personalised ads, and no names, emails, customer details or quote contents.</span></span></label>' +
       '</div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
         '<button type="button" data-act="accept" style="' + btn + 'background:#e6af2e;color:#111418">Accept</button>' +

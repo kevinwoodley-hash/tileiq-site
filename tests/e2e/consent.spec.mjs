@@ -101,3 +101,72 @@ test.describe("Google Tag Manager", () => {
     });
   }
 });
+
+test.describe("Google Ads conversion measurement", () => {
+  test.use({ freshVisitor: true });
+
+  const banner = page => page.getByRole("dialog", { name: "Cookie choices" });
+  const SEND_TO = "AW-18630996397/4doMCOTwzssdEK3j-bNF";
+  // dataLayer entries are gtag "arguments" objects; turn them into plain arrays to inspect
+  const layer = page => page.evaluate(() => window.dataLayer.map(e => (e && typeof e === "object" && "length" in e) ? Array.from(e) : e));
+  const conversions = async page => (await layer(page)).filter(e => Array.isArray(e) && e[0] === "event" && e[1] === "conversion");
+
+  test("Accept grants ad measurement but never ad personalisation", async ({ page }) => {
+    await page.goto("/");
+    await banner(page).getByRole("button", { name: "Accept" }).click();
+    const l = await layer(page);
+    const update = l.filter(e => Array.isArray(e) && e[0] === "consent" && e[1] === "update").pop()[2];
+    expect(update).toMatchObject({ analytics_storage: "granted", ad_storage: "granted", ad_user_data: "granted" });
+    expect(update.ad_personalization).toBeUndefined();
+    expect(l.find(e => Array.isArray(e) && e[0] === "consent" && e[1] === "default")[2].ad_personalization).toBe("denied");
+    expect(l.some(e => Array.isArray(e) && e[0] === "config" && e[1] === "AW-18630996397")).toBe(true);
+  });
+
+  test("a sign-up sends one Subscribe conversion", async ({ page }) => {
+    await page.goto("/");
+    await banner(page).getByRole("button", { name: "Accept" }).click();
+    await page.evaluate(() => window.gtag("event", "sign_up", { method: "website" }));
+    const c = await conversions(page);
+    expect(c).toHaveLength(1);
+    expect(c[0][2]).toEqual({ send_to: SEND_TO });
+  });
+
+  test("other events don't send a conversion", async ({ page }) => {
+    await page.goto("/");
+    await banner(page).getByRole("button", { name: "Accept" }).click();
+    await page.evaluate(() => { window.gtag("event", "app_download_clicked", {}); window.gtag("event", "book_demo_submit", {}); });
+    expect(await conversions(page)).toHaveLength(0);
+  });
+
+  test("internal testing browsers never send one", async ({ page }) => {
+    await page.goto("/?tileiq_internal=1");
+    await banner(page).getByRole("button", { name: "Accept" }).click();
+    await page.evaluate(() => window.gtag("event", "sign_up", { method: "website" }));
+    expect(await conversions(page)).toHaveLength(0);
+  });
+
+  test("Reject: no ad measurement and no gtag to send with", async ({ page }) => {
+    await page.goto("/");
+    await banner(page).getByRole("button", { name: "Reject" }).click();
+    expect(await page.evaluate(() => typeof window.gtag)).toBe("undefined");
+    const l = await layer(page);
+    expect(l.some(e => Array.isArray(e) && e[0] === "consent" && e[1] === "update" && e[2].ad_storage === "granted")).toBe(false);
+    expect(await conversions(page)).toHaveLength(0);
+  });
+
+  test("changing to Reject turns ad measurement back off", async ({ page }) => {
+    await page.goto("/");
+    await banner(page).getByRole("button", { name: "Accept" }).click();
+    await page.evaluate(() => window.tileiqConsent && window.tileiqConsent.set ? window.tileiqConsent.set("denied") : null);
+    const has = await page.evaluate(() => !!(window.tileiqConsent && window.tileiqConsent.set));
+    test.skip(!has, "no programmatic consent setter on this build");
+    const update = (await layer(page)).filter(e => Array.isArray(e) && e[0] === "consent" && e[1] === "update").pop()[2];
+    expect(update).toMatchObject({ analytics_storage: "denied", ad_storage: "denied", ad_user_data: "denied" });
+  });
+
+  test("the banner says what Google Ads is used for", async ({ page }) => {
+    await page.goto("/");
+    await expect(banner(page)).toContainText("Google Ads to tell us whether our ads lead to sign-ups");
+    await expect(banner(page)).toContainText("no personalised ads");
+  });
+});
