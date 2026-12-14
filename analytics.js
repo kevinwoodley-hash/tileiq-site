@@ -25,6 +25,10 @@
  *   are granted so Google Ads can tell whether a visit from one of our ads led to a sign-up. Every
  *   sign_up event (website signup page and the web app) also sends the "Subscribe" conversion once
  *   per browser (with a transaction_id, so Google Ads drops repeats), never from internal testing.
+ *   Every app_download_clicked (a tap on a Google Play / App Store link) also sends the "App store
+ *   click" conversion (ADS_STORE), so the ads have something to optimise for: most phone visitors
+ *   install from the store rather than signing up here. Never from internal testing. Set the action's
+ *   Count to "One" in Google Ads, so several taps after one ad click count once.
  *   Reject keeps all of it off and clears the _gcl cookies.
  * - Personalised ads / remarketing: a separate choice (ADS_KEY). Accept turns it on along with
  *   analytics; Settings lets the visitor keep analytics but leave personalised ads off. Only when
@@ -42,6 +46,9 @@
   var GTM_ID = 'GTM-W5R7GHCV';                           // empty = don't load Tag Manager
   var ADS_ID = 'AW-18630996397';                         // Google Ads account; empty = no ad measurement
   var ADS_SIGNUP = 'AW-18630996397/4doMCOTwzssdEK3j-bNF'; // "Subscribe" conversion, sent on sign_up
+  // "App store click" conversion, sent on app_download_clicked. Paste the send_to from Google Ads
+  // (Goals → Conversions → the action → Tag setup → Install the tag yourself). Empty = not sent.
+  var ADS_STORE = 'AW-18630996397/ydiVCOGcwcwdEK3j-bNF';
   var PH_CONVERSIONS = ['book_demo_submit', 'contact_form_submit', 'sign_up', 'training_centre_register'];
   var CONSENT_KEY = 'tileiq-analytics-consent';          // 'granted' | 'denied' (unset = not asked yet)
   var ADS_KEY = 'tileiq-ads-personalisation';           // 'granted' | 'denied' (unset = not asked yet)
@@ -109,6 +116,10 @@
         var tid = 'su-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
         lsSet(ADS_SENT_KEY, tid);
         push('event', 'conversion', { send_to: ADS_SIGNUP, transaction_id: tid });
+      }
+      // Google Ads "App store click" conversion: every store-link tap, never from internal testing.
+      if (ADS_ID && ADS_STORE && arguments[0] === 'event' && arguments[1] === 'app_download_clicked' && !isInternal()) {
+        push('event', 'conversion', { send_to: ADS_STORE, transport_type: 'beacon' });
       }
     };
     push('consent', 'update', ADS_ID
@@ -190,10 +201,10 @@
     var btn = 'border:0;border-radius:10px;padding:11px 16px;font:700 14px system-ui,-apple-system,"Segoe UI",Arial,sans-serif;cursor:pointer;flex:1;min-width:96px;';
     el.innerHTML =
       '<div style="font-weight:800;font-size:15px;margin-bottom:6px">Cookies on TileIQ</div>' +
-      '<div style="color:#b9c2c8;margin-bottom:12px">We\'d like to use analytics to see which pages and demo features people use, so we can improve TileIQ: Google Analytics and PostHog, which record the pages you visit, where you came from and how you use them (including screen recordings with anything you type hidden), and in the demo an anonymous record of the steps you take. We\'d also like Google Ads to tell us whether our ads lead to sign-ups, and to show TileIQ ads to people who have visited before (personalised ads). Nothing is collected unless you accept; Settings lets you choose. <a href="/privacy" style="color:#e6af2e">Privacy policy</a></div>' +
+      '<div style="color:#b9c2c8;margin-bottom:12px">We\'d like to use analytics to see which pages and demo features people use, so we can improve TileIQ: Google Analytics and PostHog, which record the pages you visit, where you came from and how you use them (including screen recordings with anything you type hidden), and in the demo an anonymous record of the steps you take. We\'d also like Google Ads to tell us whether our ads lead to sign-ups or app downloads, and to show TileIQ ads to people who have visited before (personalised ads). Nothing is collected unless you accept; Settings lets you choose. <a href="/privacy" style="color:#e6af2e">Privacy policy</a></div>' +
       '<div id="tileiq-consent-settings" style="display:' + (showSettings ? 'block' : 'none') + ';margin-bottom:12px;border-top:1px solid #2a3138;padding-top:10px">' +
         '<label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:8px;color:#8b959b"><input type="checkbox" checked disabled style="margin-top:3px"><span><b style="color:#f4f7f8">Essential</b><br>Needed for the site and app to work (signing in, saving your work). Always on.</span></label>' +
-        '<label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="tileiq-consent-analytics"' + (current === 'granted' ? ' checked' : '') + ' style="margin-top:3px"><span><b>Analytics and ad measurement</b><br><span style="color:#b9c2c8">Google Analytics and PostHog: pages visited, where you came from, clicks and screen recordings with anything you type hidden, plus in the demo an anonymous step-by-step record. Google Ads: whether a visit from one of our ads led to a sign-up. No names, emails, customer details or quote contents.</span></span></label>' +
+        '<label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="tileiq-consent-analytics"' + (current === 'granted' ? ' checked' : '') + ' style="margin-top:3px"><span><b>Analytics and ad measurement</b><br><span style="color:#b9c2c8">Google Analytics and PostHog: pages visited, where you came from, clicks and screen recordings with anything you type hidden, plus in the demo an anonymous step-by-step record. Google Ads: whether a visit from one of our ads led to a sign-up or a tap through to the app store. No names, emails, customer details or quote contents.</span></span></label>' +
         '<label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;margin-top:8px"><input type="checkbox" id="tileiq-consent-ads"' + (adsPersonalised() ? ' checked' : '') + ' style="margin-top:3px"><span><b>Personalised ads</b><br><span style="color:#b9c2c8">Lets Google show TileIQ ads to people who have visited tile-iq.com before (on Google Search, YouTube and other sites). Needs analytics to be on. Turning it off doesn\'t stop you using anything on TileIQ.</span></span></label>' +
       '</div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
