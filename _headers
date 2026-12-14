@@ -20,3 +20,10 @@
 
 /enquire/*
   X-Robots-Tag: noindex
+
+# One store link for ads and posts: not a page for search results (Dec 2026)
+/get
+  X-Robots-Tag: noindex
+
+/get/*
+  X-Robots-Tag: noindex

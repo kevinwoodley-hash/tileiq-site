@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<!-- TileIQ analytics: Google tag G-274KES4P2G with Consent Mode v2 (see /analytics.js) -->
+<script src="/analytics.js"></script>
+  <meta charset="utf-8">
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Get the TileIQ app</title>
+  <meta name="description" content="Download TileIQ, the tiling estimate, job and invoice app built by a tiler, for tilers. On Google Play and the App Store.">
+  <meta name="robots" content="noindex, follow">
+  <link rel="canonical" href="https://tile-iq.com/">
+  <style>
+    html,body{margin:0;min-height:100%;background:#1B2A3C;color:#F7F4EF;font-family:"DM Sans",system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+    main{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;text-align:center}
+    .card{width:min(480px,100%)}
+    h1{font-size:30px;line-height:1.2;margin:0 0 10px}
+    h1 span{color:#E07A2F}
+    p{color:#c9d1d8;line-height:1.55;margin:0 0 24px}
+    .store-row{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap}
+    .store-row img{width:165px;height:auto;display:block}
+    .store-row .app-store img{width:150px}
+    .sending{color:#E07A2F;font-weight:700;margin:0 0 18px;min-height:1.5em}
+    .demo{display:inline-block;margin-top:26px;color:#F7F4EF;opacity:.8;font-size:14px;text-decoration:underline}
+  </style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <h1>Get <span>TileIQ</span></h1>
+    <p>Estimates, jobs, customers and invoices in one app. Built by a tiler, for tilers.</p>
+    <div class="sending" id="sending" aria-live="polite"></div>
+    <div class="store-row">
+      <a class="google-play" id="get-play" href="https://play.google.com/store/apps/details?id=com.tileiqpro.android" aria-label="Get TileIQ on Google Play"><img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" alt="Get it on Google Play"></a>
+      <a class="app-store" id="get-appstore" href="https://apps.apple.com/gb/app/tileiq-pro/id6787447373" aria-label="Download TileIQ Pro on the App Store"><img src="https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg" alt="Download on the App Store"></a>
+    </div>
+    <a class="demo" href="/app/demo">Or try the free online demo first</a>
+  </div>
+</main>
+<script>
+/* tile-iq.com/get — one link for any ad or post (Meta ads, the Disto giveaway, QR codes).
+ * Android goes straight to Google Play, iPhone/iPad straight to the App Store; computers (and anyone
+ * coming back with the Back button) see both badges. The redirect is a click on the badge itself, so
+ * analytics.js handles it exactly like a tap: the anonymous store_click beacon, the visit's source as
+ * the Play install referrer / App Store campaign token, and (with cookie consent) app_download_clicked
+ * and the Google Ads "App store click" conversion. location.replace keeps /get out of the history,
+ * so Back from the store returns to the ad rather than bouncing into the store again.
+ * ?to=play / ?to=appstore picks a store; ?to=both always shows the page (for checking it).
+ */
+(function () {
+  var q = new URLSearchParams(location.search);
+  var ua = navigator.userAgent || '';
+  var iOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var android = /Android/i.test(ua);
+  var to = q.get('to') || (android ? 'play' : iOS ? 'appstore' : 'both');
+  var nav = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0]) || {};
+  if (nav.type === 'back_forward') return;               // came back from the store: let them choose
+  var a = document.getElementById(to === 'play' ? 'get-play' : to === 'appstore' ? 'get-appstore' : '');
+  if (!a) return;
+  document.getElementById('sending').textContent = to === 'play' ? 'Opening Google Play…' : 'Opening the App Store…';
+  a.addEventListener('click', function (e) {
+    if (!a.dataset.auto) return;
+    e.preventDefault();
+    location.replace(a.href);                            // href already has the referrer / campaign token added
+  });
+  a.dataset.auto = '1';
+  a.click();
+  delete a.dataset.auto;
+})();
+</script>
+</body>
+</html>
