@@ -48,7 +48,7 @@
   var ADS_SIGNUP = 'AW-18630996397/4doMCOTwzssdEK3j-bNF'; // "Subscribe" conversion, sent on sign_up
   // "App store click" conversion, sent on app_download_clicked. Paste the send_to from Google Ads
   // (Goals → Conversions → the action → Tag setup → Install the tag yourself). Empty = not sent.
-  var ADS_STORE = '';
+  var ADS_STORE = 'AW-18630996397/ydiVCOGcwcwdEK3j-bNF';
   var PH_CONVERSIONS = ['book_demo_submit', 'contact_form_submit', 'sign_up', 'training_centre_register'];
   var CONSENT_KEY = 'tileiq-analytics-consent';          // 'granted' | 'denied' (unset = not asked yet)
   var ADS_KEY = 'tileiq-ads-personalisation';           // 'granted' | 'denied' (unset = not asked yet)
