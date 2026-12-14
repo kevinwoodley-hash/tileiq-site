@@ -25,8 +25,7 @@ const DATA = { ...BASE, approvals_ready: true, publishing_ready: true,
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem("tileiq_admin_secret", "test-pw");
-    localStorage.setItem("tileiq_totp_verified", String(Date.now()));
+    sessionStorage.setItem("tileiq_admin_session", "test-session");
   });
 });
 
@@ -36,7 +35,7 @@ async function open(page, calls = []) {
     const req = route.request(), url = new URL(req.url());
     const isJson = (req.headers()["content-type"] || "").startsWith("application/json");
     calls.push({ method: req.method(), path: url.pathname, key: url.searchParams.get("key"), type: req.headers()["content-type"],
-      secret: req.headers()["x-admin-secret"], size: req.postDataBuffer()?.length || 0, body: req.method() === "POST" && isJson ? req.postDataJSON() : null });
+      secret: req.headers()["x-admin-session"], size: req.postDataBuffer()?.length || 0, body: req.method() === "POST" && isJson ? req.postDataJSON() : null });
     if (url.pathname === "/api/marketing/dashboard") return route.fulfill({ json: DATA });
     if (url.pathname === "/api/marketing/media" && req.method() === "GET") return route.fulfill({ body: PNG, contentType: "image/png" });
     if (url.pathname === "/api/marketing/media") {                       // a new key per upload (the first is NEW)
@@ -62,7 +61,7 @@ test("previews show the post's images, fetched with the admin password", async (
   await expect(imgs.first()).toHaveAttribute("src", /^blob:/);
   const fetched = calls.filter(c => c.path === "/api/marketing/media" && c.method === "GET");
   expect(fetched.map(c => c.key).sort()).toEqual([K1, K2]);
-  expect(fetched.every(c => c.secret === "test-pw")).toBe(true);
+  expect(fetched.every(c => c.secret === "test-session")).toBe(true);
 });
 
 test("edit: add an image (uploaded with its type), remove one, and save sends the list", async ({ page }) => {
@@ -73,7 +72,7 @@ test("edit: add an image (uploaded with its type), remove one, and save sends th
   await page.setInputFiles("#mkt-edit-file-1", { name: "after.png", mimeType: "image/png", buffer: PNG });
   await expect(page.locator("#mkt-edit-imgs-1 img")).toHaveCount(3);
   const up = calls.find(c => c.path === "/api/marketing/media" && c.method === "POST");
-  expect([up.type, up.secret, up.size]).toEqual(["image/png", "test-pw", PNG.length]);
+  expect([up.type, up.secret, up.size]).toEqual(["image/png", "test-session", PNG.length]);
   await page.locator("#mkt-edit-imgs-1 button[title='Remove']").first().click();       // remove the first
   await expect(page.locator("#mkt-edit-imgs-1 img")).toHaveCount(2);
   await page.locator("#mkt-a-1").getByRole("button", { name: "Save as new version" }).click();

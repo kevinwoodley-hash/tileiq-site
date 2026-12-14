@@ -35,8 +35,7 @@ const DATA = {
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem("tileiq_admin_secret", "test-pw");
-    localStorage.setItem("tileiq_totp_verified", String(Date.now()));
+    sessionStorage.setItem("tileiq_admin_session", "test-session");
   });
   await page.route(url => url.href.startsWith(MAIN), route => route.fulfill({ json: [] }));
   await page.route(url => url.href.startsWith(MKT), route => route.fulfill({ json: new URL(route.request().url()).pathname === "/api/marketing/dashboard" ? DATA : { ok: true } }));
