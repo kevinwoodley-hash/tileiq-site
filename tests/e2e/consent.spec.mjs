@@ -150,6 +150,55 @@ test.describe("Google Ads conversion measurement", () => {
     expect(await conversions(page)).toHaveLength(0);
   });
 
+  // The "App store click" label is filled in once the action exists in Google Ads; until then the
+  // file ships with it empty. These tests swap a test label in to check the wiring either way.
+  const STORE_SEND_TO = "AW-18630996397/TEST-store-click";
+  const withStoreLabel = page => page.route("**/analytics.js", async route => {
+    const res = await route.fetch();
+    const body = (await res.text()).replace("var ADS_STORE = '';", `var ADS_STORE = '${STORE_SEND_TO}';`);
+    await route.fulfill({ response: res, body });
+  });
+  const storeLink = page => page.locator('a[href*="play.google.com/store/apps/details"]').first();
+
+  test("with no App store click label, a store tap sends no conversion", async ({ page }) => {
+    await page.goto("/");
+    await banner(page).getByRole("button", { name: "Accept" }).click();
+    await page.evaluate(() => window.gtag("event", "app_download_clicked", { store: "google_play" }));
+    expect(await conversions(page)).toHaveLength(0);
+  });
+
+  test("with the label set, tapping a store link sends the App store click conversion", async ({ page, context }) => {
+    await withStoreLabel(page);
+    await page.goto("/");
+    await banner(page).getByRole("button", { name: "Accept" }).click();
+    context.on("page", p => p.close().catch(() => {}));          // the store opens in a new tab
+    await page.evaluate(() => document.addEventListener("click", e => {
+      if (e.target.closest && e.target.closest('a[href*="play.google.com"]')) e.preventDefault();
+    }));
+    await storeLink(page).scrollIntoViewIfNeeded();
+    await storeLink(page).click();
+    const c = await conversions(page);
+    expect(c).toHaveLength(1);
+    expect(c[0][2].send_to).toBe(STORE_SEND_TO);
+  });
+
+  test("with the label set, sign-up still sends only Subscribe and other events send nothing", async ({ page }) => {
+    await withStoreLabel(page);
+    await page.goto("/");
+    await banner(page).getByRole("button", { name: "Accept" }).click();
+    await page.evaluate(() => { window.gtag("event", "book_demo_submit", {}); window.gtag("event", "sign_up", { method: "website" }); });
+    const c = await conversions(page);
+    expect(c.map(e => e[2].send_to)).toEqual([SEND_TO]);
+  });
+
+  test("with the label set, internal testing browsers send no App store click", async ({ page }) => {
+    await withStoreLabel(page);
+    await page.goto("/?tileiq_internal=1");
+    await banner(page).getByRole("button", { name: "Accept" }).click();
+    await page.evaluate(() => window.gtag("event", "app_download_clicked", { store: "app_store" }));
+    expect(await conversions(page)).toHaveLength(0);
+  });
+
   test("internal testing browsers never send one", async ({ page }) => {
     await page.goto("/?tileiq_internal=1");
     await banner(page).getByRole("button", { name: "Accept" }).click();
@@ -178,7 +227,7 @@ test.describe("Google Ads conversion measurement", () => {
 
   test("the banner says what Google Ads is used for", async ({ page }) => {
     await page.goto("/");
-    await expect(banner(page)).toContainText("Google Ads to tell us whether our ads lead to sign-ups");
+    await expect(banner(page)).toContainText("Google Ads to tell us whether our ads lead to sign-ups or app downloads");
     await expect(banner(page)).toContainText("personalised ads");
   });
 });
