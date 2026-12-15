@@ -415,9 +415,9 @@ body {
       <span></span><span></span><span></span>
     </div>
     <h1>TileIQ Admin</h1>
-    <p>Sign in to manage your platform</p>
-    <input type="password" id="password-input" placeholder="Password" autofocus>
-    <input type="text" id="totp-input" placeholder="Authenticator code" inputmode="numeric" maxlength="6" style="display:none;letter-spacing:6px;text-align:center;" autocomplete="one-time-code">
+    <p id="login-hint">Sign in with your password and the 6-digit code from your authenticator app</p>
+    <input type="password" id="password-input" placeholder="Password" autocomplete="current-password" autofocus>
+    <input type="text" id="totp-input" placeholder="Authenticator code" inputmode="numeric" maxlength="6" style="letter-spacing:6px;text-align:center;" autocomplete="one-time-code">
     <button onclick="doLogin()">Sign In</button>
     <div id="login-error"></div>
   </div>
@@ -498,6 +498,9 @@ body {
       </button>
       <button class="nav-item" onclick="showPage('backups')" id="nav-backups">
         <span class="nav-icon">💾</span> Backups
+      </button>
+      <button class="nav-item" onclick="showPage('security')" id="nav-security">
+        <span class="nav-icon">🔒</span> Security
       </button>
       <button class="nav-item" onclick="showPage('checklist')" id="nav-checklist">
         <span class="nav-icon">✅</span> Checklist
@@ -919,6 +922,20 @@ body {
       </div>
     </div>
 
+    <div class="page" id="page-security">
+      <div class="page-header">
+        <h1>Security</h1>
+        <p>Admin sign-ins, open sessions and refused attempts (last 30 days)</p>
+      </div>
+      <div style="max-width:900px;padding:0 4px;">
+        <div class="page-actions" style="display:flex;gap:12px;align-items:center;justify-content:space-between;">
+          <p style="font-size:13px;color:var(--text-muted);line-height:1.6;">Each sign-in needs your password and an authenticator code. A session ends after 30 minutes without use and after 8 hours at most.</p>
+          <button onclick="signOutEverywhere()" style="background:var(--red);color:#fff;border:none;border-radius:8px;padding:10px 18px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;flex-shrink:0;">Sign out everywhere</button>
+        </div>
+        <div id="security-body"><div class="loading">Loading…</div></div>
+      </div>
+    </div>
+
     <div class="page" id="page-backups">
       <div class="page-header">
         <h1>Backups</h1>
@@ -966,66 +983,113 @@ body {
 
 <script>
 const WORKER_URL = 'https://damp-bread-e0f9.kevin-woodley.workers.dev';
-let ADMIN_SECRET = localStorage.getItem('tileiq_admin_secret') || '';
+// Admin sign-in (Dec 2026). The password and an authenticator code are checked together on the
+// server, which hands back a session token. The token (never the password) is kept in
+// sessionStorage, so it goes when the tab closes; the server also ends it after 30 minutes idle
+// and 8 hours at most. Every request sends it as x-admin-session.
+let ADMIN_SESSION = '';
+try { ADMIN_SESSION = sessionStorage.getItem('tileiq_admin_session') || ''; } catch (e) {}
+// The old sign-in kept the password in localStorage indefinitely: remove it from this browser.
+try { localStorage.removeItem('tileiq_admin_secret'); localStorage.removeItem('tileiq_totp_verified'); } catch (e) {}
+const adminHeaders = () => ({ 'x-admin-session': ADMIN_SESSION });
 let conversations = [], activeConvId = null, users = [];
 
-// ── Login ──────────────────────────────────────────────────────
-let _loginStep = 1;
-let _pendingPassword = "";
+// Any admin request that comes back "Unauthorized" means the session has ended: back to sign-in.
+const _origFetch = window.fetch.bind(window);
+window.fetch = async (...args) => {
+  const res = await _origFetch(...args);
+  try {
+    const url = String(args[0] && args[0].url || args[0]);
+    const isAdminApi = url.startsWith(WORKER_URL + '/api/admin') || (typeof MKT_URL !== 'undefined' && url.startsWith(MKT_URL));
+    if (res.status === 401 && isAdminApi && ADMIN_SESSION && !url.endsWith('/api/admin/session')) showSignIn('Your session has ended. Sign in again.');
+  } catch (e) {}
+  return res;
+};
 
+function showSignIn(message) {
+  ADMIN_SESSION = '';
+  try { sessionStorage.removeItem('tileiq_admin_session'); } catch (e) {}
+  document.getElementById('login-screen').style.display = '';
+  document.getElementById('password-input').value = '';
+  document.getElementById('totp-input').value = '';
+  document.getElementById('login-error').textContent = message || '';
+}
+
+let _loginBusy = false;
 async function doLogin() {
   const errEl = document.getElementById('login-error');
   errEl.textContent = '';
-  if (_loginStep === 1) {
-    const pw = document.getElementById('password-input').value.trim();
-    if (!pw) return;
-    const res = await fetch(WORKER_URL + '/api/admin/users', { headers: { 'x-admin-secret': pw } });
-    if (res.ok) {
-      _pendingPassword = pw;
-      _loginStep = 2;
-      document.getElementById('password-input').style.display = 'none';
-      const totpInput = document.getElementById('totp-input');
-      totpInput.style.display = 'block';
-      totpInput.focus();
-      document.querySelector('.login-box p').textContent = 'Enter the 6-digit code from your authenticator app';
-    } else {
-      errEl.textContent = 'Incorrect password';
-    }
-    return;
-  }
-  if (_loginStep === 2) {
-    const token = document.getElementById('totp-input').value.trim();
-    if (token.length !== 6) { errEl.textContent = 'Enter the 6-digit code'; return; }
-    const res = await fetch(WORKER_URL + '/api/admin/verify-totp', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-admin-secret': _pendingPassword },
-      body: JSON.stringify({ token })
+  const password = document.getElementById('password-input').value;
+  const code = document.getElementById('totp-input').value.trim();
+  if (!password) { document.getElementById('password-input').focus(); return; }
+  if (!/^\d{6}$/.test(code)) { errEl.textContent = 'Enter the 6-digit code'; document.getElementById('totp-input').focus(); return; }
+  if (_loginBusy) return;
+  _loginBusy = true;
+  try {
+    const res = await _origFetch(WORKER_URL + '/api/admin/session', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client: 'web', password, code })
     });
-    const data = await res.json();
-    if (data.valid) {
-      ADMIN_SECRET = _pendingPassword;
-      localStorage.setItem('tileiq_admin_secret', _pendingPassword);
-      localStorage.setItem('tileiq_totp_verified', Date.now().toString());
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.token) {
+      ADMIN_SESSION = data.token;
+      try { sessionStorage.setItem('tileiq_admin_session', data.token); } catch (e) {}
+      document.getElementById('password-input').value = '';
+      document.getElementById('totp-input').value = '';
       document.getElementById('login-screen').style.display = 'none';
       init();
     } else {
-      errEl.textContent = 'Invalid code - try again';
+      errEl.textContent = data.error || 'Password or code incorrect.';
       document.getElementById('totp-input').value = '';
     }
-  }
+  } catch (e) {
+    errEl.textContent = "Couldn't reach the server. Try again.";
+  } finally { _loginBusy = false; }
 }
-document.getElementById('password-input').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && typeof _loginStep !== 'undefined' && _loginStep === 2) doLogin(); });
-function doLogout() { localStorage.removeItem('tileiq_admin_secret'); localStorage.removeItem('tileiq_totp_verified'); location.reload(); }
+document.getElementById('password-input').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('totp-input').focus(); });
+document.getElementById('totp-input').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+async function doLogout() {
+  const tok = ADMIN_SESSION;
+  showSignIn('');
+  if (tok) { try { await _origFetch(WORKER_URL + '/api/admin/session', { method: 'DELETE', headers: { 'x-admin-session': tok } }); } catch (e) {} }
+  location.reload();
+}
+async function signOutEverywhere() {
+  if (!confirm('End every admin session, including this one?')) return;
+  try {
+    const r = await fetch(WORKER_URL + '/api/admin/session/revoke-all', { method: 'POST', headers: adminHeaders() });
+    if (!r.ok) throw new Error(r.status);
+  } catch (e) { alert("Couldn't sign out everywhere: " + e.message); return; }
+  showSignIn('Signed out everywhere.');
+}
 
-if (ADMIN_SECRET) {
-  const totpVerified = parseInt(localStorage.getItem('tileiq_totp_verified') || '0');
-  if (Date.now() - totpVerified < 12 * 60 * 60 * 1000) {
-    document.getElementById('login-screen').style.display = 'none';
-    init();
-  } else {
-    localStorage.removeItem('tileiq_totp_verified');
-  }
+async function loadSecurity() {
+  const el = document.getElementById('security-body');
+  el.innerHTML = '<div class="loading">Loading…</div>';
+  try {
+    const d = await api('/api/admin/security?days=30');
+    const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const when = t => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const labels = { 'login:ok': 'Sign-ins', 'login:bad_credentials': 'Wrong password', 'login:bad_code': 'Wrong code',
+      'login:code_used': 'Code reused', 'login:locked': 'Locked out', 'login:not_admin': 'Not the admin account',
+      'refused:legacy_password': 'Old password-only access', 'refused:no_session': 'Ended session', 'refused:not_admin': 'Not the admin',
+      'logout:ok': 'Sign-outs', 'logout_all:ok': 'Signed out everywhere' };
+    const counts = Object.entries(d.counts || {}).map(([k, n]) => `<div class="card" style="padding:12px 16px;"><div style="font-size:22px;font-weight:700;">${n}</div><div style="font-size:12px;color:var(--text-muted);">${esc(labels[k] || k)}</div></div>`).join('');
+    const sessions = (d.live_sessions || []).map(x => `<tr><td>${esc(x.client === 'app' ? 'App' : 'Website')}</td><td>${when(x.created_at)}</td><td>${when(x.last_seen_at)}</td><td>${esc(x.ip)} ${esc(x.country)}</td><td style="font-size:11px;color:var(--text-muted);">${esc((x.user_agent || '').slice(0, 70))}</td></tr>`).join('');
+    const recent = (d.recent || []).map(x => `<tr><td>${when(x.at)}</td><td>${esc(labels[x.event + ':' + x.outcome] || (x.event + ' ' + x.outcome))}</td><td>${esc(x.path || '')}</td><td>${esc(x.ip)} ${esc(x.country)}</td><td style="font-size:11px;color:var(--text-muted);">${esc((x.user_agent || '').slice(0, 70))}</td></tr>`).join('');
+    el.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin:12px 0 20px;">${counts || '<div style="color:var(--text-muted);font-size:13px;">Nothing logged yet.</div>'}</div>
+      <h3 style="font-size:14px;margin:8px 0;">Open sessions</h3>
+      <div style="overflow-x:auto;"><table class="data-table" style="width:100%;font-size:13px;"><thead><tr><th>Where</th><th>Signed in</th><th>Last used</th><th>Network</th><th>Browser</th></tr></thead><tbody>${sessions || '<tr><td colspan="5">None</td></tr>'}</tbody></table></div>
+      <h3 style="font-size:14px;margin:20px 0 8px;">Recent activity</h3>
+      <div style="overflow-x:auto;"><table class="data-table" style="width:100%;font-size:13px;"><thead><tr><th>When</th><th>What</th><th>Page</th><th>Network</th><th>Browser</th></tr></thead><tbody>${recent || '<tr><td colspan="5">None</td></tr>'}</tbody></table></div>`;
+  } catch (e) { el.innerHTML = `<div style="color:var(--red);">Couldn't load: ${e.message}</div>`; }
+}
+
+if (ADMIN_SESSION) {
+  // Check the session is still live before showing anything.
+  _origFetch(WORKER_URL + '/api/admin/session', { headers: adminHeaders() })
+    .then(r => { if (r.ok) { document.getElementById('login-screen').style.display = 'none'; init(); } else showSignIn(''); })
+    .catch(() => showSignIn("Couldn't reach the server."));
 }
 
 // ── Init ───────────────────────────────────────────────────────
@@ -1075,6 +1139,7 @@ function showPage(name) {
   if (name === 'partners') loadPartners();
   if (name === 'marketing') loadMarketing();
   if (name === 'checklist') loadChecklist();
+  if (name === 'security') loadSecurity();
   if (name === 'autotest') clearTestResults();
 }
 
@@ -1728,7 +1793,7 @@ async function partnersExport(id) {
 }
 async function partnersPost(body) {
   const res = await fetch(`${WORKER_URL}/api/admin/partners`, { method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-admin-secret': ADMIN_SECRET }, body: JSON.stringify(body) });
+    headers: { 'Content-Type': 'application/json', 'x-admin-session': ADMIN_SESSION }, body: JSON.stringify(body) });
   const j = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(j.error || res.status);
   return j;
@@ -1753,7 +1818,7 @@ async function partnersToggle(id, active) {
 async function api(path, options = {}) {
   const res = await fetch(`${WORKER_URL}${path}`, {
     ...options,
-    headers: { 'Content-Type': 'application/json', 'x-admin-secret': ADMIN_SECRET, ...(options.headers || {}) }
+    headers: { 'Content-Type': 'application/json', 'x-admin-session': ADMIN_SESSION, ...(options.headers || {}) }
   });
   if (!res.ok) throw new Error(`${res.status}`);
   return res.json();
@@ -2391,7 +2456,7 @@ async function sendAnnouncement(targeted) {
 async function loadAnnounceHistory() {
   const el = document.getElementById('announce-history-body');
   try {
-    const data = await fetch(`${WORKER_URL}/api/admin/announcements`, { headers: { 'x-admin-secret': ADMIN_SECRET } }).then(r => r.json());
+    const data = await fetch(`${WORKER_URL}/api/admin/announcements`, { headers: { 'x-admin-session': ADMIN_SESSION } }).then(r => r.json());
     if (!data.length) { el.innerHTML = '<div class="loading">No announcements yet</div>'; return; }
     el.innerHTML = data.map(a => {
       const targetUser = a.target_user_id ? users.find(u => u.id === a.target_user_id) : null;
@@ -2430,7 +2495,7 @@ async function loadDevices() {
   if (!el) return;
   try {
     const resp = await fetch('https://damp-bread-e0f9.kevin-woodley.workers.dev/api/admin/devices', {
-      headers: { 'x-admin-secret': ADMIN_SECRET }
+      headers: { 'x-admin-session': ADMIN_SESSION }
     });
     const data = await resp.json();
     _devicesCache = data.players || [];
@@ -2499,7 +2564,7 @@ async function loadStats() {
   try {
     const [usersData, statsRes] = await Promise.all([
       api('/api/admin/users'),
-      fetch(`${WORKER_URL}/api/admin/stats`, { headers: { 'x-admin-secret': ADMIN_SECRET } })
+      fetch(`${WORKER_URL}/api/admin/stats`, { headers: { 'x-admin-session': ADMIN_SESSION } })
     ]);
     const weekAgo = new Date(Date.now() - 7*24*60*60*1000).toISOString();
     document.getElementById('val-total-users').textContent = usersData.length;
@@ -2996,7 +3061,7 @@ const mktRunning = (runs, kind) => (runs || []).find(r => r.kind === kind && r.s
 
 async function mktApi(path, options = {}) {
   const res = await fetch(MKT_URL + path, { ...options,
-    headers: { 'Content-Type': 'application/json', 'x-admin-secret': ADMIN_SECRET, ...(options.headers || {}) } });
+    headers: { 'Content-Type': 'application/json', 'x-admin-session': ADMIN_SESSION, ...(options.headers || {}) } });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
   return data;
@@ -3474,7 +3539,7 @@ async function mktPublish(id, version, hash) {
   const msg = document.getElementById('mkt-msg-' + id);
   if (msg) msg.textContent = 'Publishing…';
   try {
-    const res = await fetch(MKT_URL + '/action/publish', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-secret': ADMIN_SECRET },
+    const res = await fetch(MKT_URL + '/action/publish', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-session': ADMIN_SESSION },
       body: JSON.stringify({ id, version, hash, code: String(code).trim() }) });
     const r = await res.json().catch(() => ({}));
     await loadMarketing();
@@ -3525,7 +3590,7 @@ async function mktDecide(id, version, hash, decision) {
     body.note = note;
   }
   try {
-    const res = await fetch(MKT_URL + '/action/decide', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-secret': ADMIN_SECRET }, body: JSON.stringify(body) });
+    const res = await fetch(MKT_URL + '/action/decide', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-session': ADMIN_SESSION }, body: JSON.stringify(body) });
     const r = await res.json().catch(() => ({}));
     if (!r.ok) { if (msg) msg.textContent = 'Not done: ' + (r.reason || r.error || ('HTTP ' + res.status)); return; }
     await loadMarketing();
@@ -3563,7 +3628,7 @@ function mktImgKeys(content) { return (Array.isArray(content?.images) ? content.
 async function mktImgUrl(key) {
   if (!MKT_IMG_KEY.test(key)) return '';
   if (!mktImgUrls[key]) {
-    mktImgUrls[key] = fetch(MKT_URL + '/media?key=' + encodeURIComponent(key), { headers: { 'x-admin-secret': ADMIN_SECRET } })
+    mktImgUrls[key] = fetch(MKT_URL + '/media?key=' + encodeURIComponent(key), { headers: { 'x-admin-session': ADMIN_SESSION } })
       .then(r => r.ok ? r.blob() : null).then(b => b ? URL.createObjectURL(b) : '').catch(() => '');
   }
   return mktImgUrls[key];
@@ -3599,7 +3664,7 @@ async function mktAddImages(id, input) {
     if (f.size > 8 * 1024 * 1024) { msg.textContent = `${f.name}: over 8 MB.`; continue; }
     msg.textContent = 'Uploading…';
     try {
-      const res = await fetch(MKT_URL + '/media', { method: 'POST', headers: { 'Content-Type': f.type, 'x-admin-secret': ADMIN_SECRET }, body: f });
+      const res = await fetch(MKT_URL + '/media', { method: 'POST', headers: { 'Content-Type': f.type, 'x-admin-session': ADMIN_SESSION }, body: f });
       const r = await res.json().catch(() => ({}));
       if (!res.ok || !MKT_IMG_KEY.test(r.key || '')) throw new Error(r.error || 'HTTP ' + res.status);
       if (!list.includes(r.key)) list.push(r.key);

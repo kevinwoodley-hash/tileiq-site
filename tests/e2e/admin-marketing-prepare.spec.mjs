@@ -21,8 +21,7 @@ const base = queue => ({
 
 async function open(page, data, calls = [], prepareReply = null) {
   await page.addInitScript(() => {
-    localStorage.setItem("tileiq_admin_secret", "test-pw");
-    localStorage.setItem("tileiq_totp_verified", String(Date.now()));
+    sessionStorage.setItem("tileiq_admin_session", "test-session");
   });
   let current = data;
   await page.route(url => url.href.startsWith(MAIN), route => route.fulfill({ json: [] }));

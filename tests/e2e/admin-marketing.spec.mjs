@@ -39,8 +39,7 @@ const DATA = {
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem("tileiq_admin_secret", "test-pw");
-    localStorage.setItem("tileiq_totp_verified", String(Date.now()));
+    sessionStorage.setItem("tileiq_admin_session", "test-session");
   });
 });
 
@@ -54,7 +53,7 @@ async function openMarketing(page, calls = [], data = DATA) {
   await page.route(url => url.href.startsWith(MAIN), route => route.fulfill({ json: [] }));
   await page.route(url => url.href.startsWith(MKT), async route => {
     const req = route.request(), url = new URL(req.url());
-    calls.push({ method: req.method(), path: url.pathname + url.search, secret: req.headers()["x-admin-secret"],
+    calls.push({ method: req.method(), path: url.pathname + url.search, secret: req.headers()["x-admin-session"],
                  body: req.method() === "POST" ? req.postDataJSON() : null });
     if (url.pathname === "/api/marketing/dashboard") return route.fulfill({ json: data });
     if (url.pathname === "/api/marketing/report") return route.fulfill({ json: { id: 3, body_md: "# Weekly marketing report: 2026-11-02 to 2026-11-08\n\n## 1. What happened\n- Website visits: 98 (+12% on the previous period)\n1. **Fix the title** <script>x</script>" } });
@@ -71,7 +70,7 @@ test("shows the figures with their sources, the AI spend, findings, runs and dat
   const calls = [];
   await openMarketing(page, calls);
   const body = page.locator("#mkt-body");
-  expect(calls[0]).toMatchObject({ method: "GET", path: "/api/marketing/dashboard?days=28", secret: "test-pw" });
+  expect(calls[0]).toMatchObject({ method: "GET", path: "/api/marketing/dashboard?days=28", secret: "test-session" });
   await expect(body).toContainText("Marketing system: On");
   await expect(body).toContainText("AI spending this month: £16.20 of £20.00");
   await expect(body).toContainText("411");

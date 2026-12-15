@@ -47,8 +47,7 @@ const PHASE3 = {
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem("tileiq_admin_secret", "test-pw");
-    localStorage.setItem("tileiq_totp_verified", String(Date.now()));
+    sessionStorage.setItem("tileiq_admin_session", "test-session");
   });
 });
 
@@ -56,7 +55,7 @@ async function open(page, { data = { ...BASE, phase3: PHASE3, approvals_ready: t
   await page.route(url => url.href.startsWith(MAIN), route => route.fulfill({ json: [] }));
   await page.route(url => url.href.startsWith(MKT), async route => {
     const req = route.request(), url = new URL(req.url());
-    calls.push({ method: req.method(), path: url.pathname + url.search, secret: req.headers()["x-admin-secret"], body: req.method() === "POST" ? req.postDataJSON() : null });
+    calls.push({ method: req.method(), path: url.pathname + url.search, secret: req.headers()["x-admin-session"], body: req.method() === "POST" ? req.postDataJSON() : null });
     if (url.pathname === "/api/marketing/dashboard") return route.fulfill({ json: data });
     if (url.pathname === "/api/marketing/action/decide") return decide ? decide(route) : route.fulfill({ json: { ok: true } });
     if (url.pathname === "/api/marketing/action/edit") return route.fulfill({ json: { id: 1, version: 3, hash: "d".repeat(64), checks: { blocked: false } } });
@@ -110,7 +109,7 @@ test("approving asks for the authenticator code and sends that exact version", a
   await page.locator("#mkt-a-1 .mkt-approve").click();
   await expect(page.locator("#mkt-msg-1")).toContainText("Approved. Nothing has been posted.");
   const post = calls.find(c => c.path === "/api/marketing/action/decide");
-  expect(post).toMatchObject({ secret: "test-pw", body: { id: 1, version: 2, hash: H1, decision: "approve", code: "123456" } });
+  expect(post).toMatchObject({ secret: "test-session", body: { id: 1, version: 2, hash: H1, decision: "approve", code: "123456" } });
 });
 
 test("a refused decision shows the reason; cancelling the code prompt sends nothing", async ({ page }) => {

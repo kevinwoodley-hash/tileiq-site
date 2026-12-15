@@ -32,8 +32,7 @@ const READY = { ...BASE, phase3: PHASE3, approvals_ready: true, phase4: PHASE4, 
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem("tileiq_admin_secret", "test-pw");
-    localStorage.setItem("tileiq_totp_verified", String(Date.now()));
+    sessionStorage.setItem("tileiq_admin_session", "test-session");
   });
 });
 
@@ -42,7 +41,7 @@ async function open(page, { data = READY, calls = [], publish } = {}) {
   await page.route(url => url.href.startsWith(MAIN), route => route.fulfill({ json: [] }));
   await page.route(url => url.href.startsWith(MKT), async route => {
     const req = route.request(), url = new URL(req.url());
-    calls.push({ method: req.method(), path: url.pathname, secret: req.headers()["x-admin-secret"], body: req.method() === "POST" ? req.postDataJSON() : null });
+    calls.push({ method: req.method(), path: url.pathname, secret: req.headers()["x-admin-session"], body: req.method() === "POST" ? req.postDataJSON() : null });
     if (url.pathname === "/api/marketing/dashboard") return route.fulfill({ json: data });
     if (url.pathname === "/api/marketing/facebook/check") return route.fulfill({ json: fbCheck });
     if (url.pathname === "/api/marketing/action/publish") return publish ? publish(route) : route.fulfill({ json: { ok: true, post_url: "https://www.facebook.com/1_2" } });
@@ -85,7 +84,7 @@ test("Publish shows the exact words, asks for the code and sends that exact vers
   expect(dialogs[0].type).toBe("confirm");
   expect(dialogs[0].message).toContain("Measure the room, price the job, send the quote before you leave.\n\nTry the demo at tile-iq.com/app/demo");
   expect(dialogs[1].type).toBe("prompt");
-  expect(calls.find(c => c.path === "/api/marketing/action/publish").secret).toBe("test-pw");
+  expect(calls.find(c => c.path === "/api/marketing/action/publish").secret).toBe("test-session");
 });
 
 test("cancelling sends nothing; a refusal shows the reason", async ({ page }) => {
@@ -122,7 +121,7 @@ test("Check Facebook connection: shows the Page, or why it isn't working; posts 
   await expect(page.locator("#mkt-fb-check")).toHaveText('Connected to the "Tileiq <b>" Page (1062405076950547). Nothing was posted.');
   const check = calls.find(c => c.path === "/api/marketing/facebook/check");
   expect(check.method).toBe("GET");
-  expect(check.secret).toBe("test-pw");
+  expect(check.secret).toBe("test-session");
   expect(calls.some(c => c.path === "/api/marketing/action/publish")).toBe(false);
   fbCheck = { ok: false, reason: "the token works but isn't the Page token for page 1062405076950547" };
   await panel.getByRole("button", { name: "Check Facebook connection" }).click();
