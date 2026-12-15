@@ -499,6 +499,9 @@ body {
       <button class="nav-item" onclick="showPage('backups')" id="nav-backups">
         <span class="nav-icon">💾</span> Backups
       </button>
+      <button class="nav-item" onclick="showPage('guidance')" id="nav-guidance">
+        <span class="nav-icon">🧭</span> Guidance
+      </button>
       <button class="nav-item" onclick="showPage('security')" id="nav-security">
         <span class="nav-icon">🔒</span> Security
       </button>
@@ -922,6 +925,25 @@ body {
       </div>
     </div>
 
+    <!-- Guidance: the app's "Getting started" guide for new tilers (switches and how it's doing) -->
+    <div class="page" id="page-guidance">
+      <div class="page-header">
+        <h1>Guidance</h1>
+        <p>The "Getting started" guide in the app: a small button that shows a new tiler the next step to their first estimate. It only appears when something they do suggests it would help, never over what they're doing, and goes once the first estimate's sent. Tilers can close it, turn it off in Settings, or bring it back from Help. Changes reach the apps within about 5 minutes.</p>
+      </div>
+      <div style="flex:1;overflow:auto;padding:0 24px 24px;">
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px;">
+          <label for="gd-days" style="font-size:13px;">Show the last</label>
+          <select id="gd-days" onchange="loadGuidance()" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border);font-size:13px;">
+            <option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option>
+          </select>
+          <button class="btn-primary" onclick="loadGuidance()" style="padding:8px 14px;">Refresh</button>
+          <span id="gd-status" style="font-size:13px;color:var(--text-muted);"></span>
+        </div>
+        <div id="gd-body" style="max-width:900px;"><div class="loading">Loading…</div></div>
+      </div>
+    </div>
+
     <div class="page" id="page-security">
       <div class="page-header">
         <h1>Security</h1>
@@ -1063,6 +1085,73 @@ async function signOutEverywhere() {
   showSignIn('Signed out everywhere.');
 }
 
+// ── Guidance ───────────────────────────────────────────────────
+// GET/POST /api/admin/guidance (worker, guidance/handler.js)
+const GD_TRIGGERS = [
+  ['returned_without_estimate', 'Came back without starting an estimate', 'Opened the app a second time and still has no estimate'],
+  ['idle_on_start', 'A minute on Home or Jobs', 'Has no estimate and has been on Home or Jobs for a minute'],
+  ['estimate_no_room', 'Estimate with no room measured', 'Back on Home or Jobs with an estimate that has no room yet'],
+  ['ready_to_send', 'Priced but not sent', 'Back on Home or Jobs with a priced estimate not sent yet']
+];
+const GD_STATUS = { shown: 'Shown', expanded: 'Opened', show_me: '"Show me" tapped', step_done: 'Steps done while shown', minimised: 'Made small',
+  dismissed: 'Closed before finishing', completed: 'First estimate sent with it', closed_after_done: 'Closed after finishing',
+  turned_off: 'Turned off in Settings', turned_on: 'Turned on in Settings', revisited: 'Brought back from Help' };
+async function loadGuidance() {
+  const status = document.getElementById('gd-status'), body = document.getElementById('gd-body');
+  status.textContent = 'Loading…';
+  try {
+    const d = await api('/api/admin/guidance?days=' + document.getElementById('gd-days').value);
+    status.textContent = '';
+    const c = d.config || { enabled: false, triggers: {} };
+    const p = v => v === null || v === undefined ? '–' : v + '%';
+    const th = 'text-align:left;padding:8px 10px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);border-bottom:1px solid var(--border);';
+    const td = 'padding:8px 10px;font-size:13px;border-bottom:1px solid var(--border);';
+    const row = (label, x) => `<tr><td style="${td}font-weight:600;">${label}</td><td style="${td}text-align:right;">${x.accounts}</td><td style="${td}text-align:right;"><b>${x.started}</b> (${p(x.rates.started)})</td><td style="${td}text-align:right;"><b>${x.completed}</b> (${p(x.rates.completed)})</td><td style="${td}text-align:right;"><b>${x.sent}</b> (${p(x.rates.sent)})</td><td style="${td}text-align:right;"><b>${x.returning}</b> (${p(x.rates.returning)})</td></tr>`;
+    const head = first => `<tr><th style="${th}">${first}</th><th style="${th}text-align:right;">Accounts</th><th style="${th}text-align:right;">Started</th><th style="${th}text-align:right;">Completed</th><th style="${th}text-align:right;">Sent</th><th style="${th}text-align:right;">Came back</th></tr>`;
+    const counts = Object.entries(d.guide.by_status || {}).sort((a, b) => b[1] - a[1]);
+    body.innerHTML = `
+      <div class="card" style="margin-bottom:16px;" id="gd-switches">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div><h2 style="margin:0;">Getting started guide</h2>
+            <p style="margin:4px 0 0;" id="gd-state">${c.enabled ? `<b style="color:var(--green,#16a34a);">On</b> since ${c.enabled_at ? new Date(c.enabled_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–'}` : '<b>Off</b>: no tiler sees it'}</p></div>
+          <button id="gd-toggle" onclick="saveGuidance({ enabled: ${!c.enabled} })" class="btn-primary" style="padding:10px 18px;">${c.enabled ? 'Switch off' : 'Switch on'}</button>
+        </div>
+        <h3 style="font-size:14px;margin:16px 0 6px;">What can bring it up</h3>
+        ${GD_TRIGGERS.map(([k, label, help]) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--border);font-size:13px;cursor:pointer;">
+          <input type="checkbox" data-trigger="${k}" ${c.triggers[k] !== false ? 'checked' : ''} onchange="saveGuidance({ triggers: { ${k}: this.checked } })" style="margin-top:2px;">
+          <span><b>${label}</b><br><span style="color:var(--text-muted);">${help}</span> <span style="color:var(--text-muted);">· shown ${d.guide.shown_by_trigger?.[k] || 0}× in this period</span></span></label>`).join('')}
+      </div>
+      <div class="card" style="margin-bottom:16px;" id="gd-usage">
+        <h2>How it's used</h2>
+        <p>Shown to <b>${d.guide.shown_to}</b> tiler${d.guide.shown_to === 1 ? '' : 's'} in this period. Only from people who allowed analytics in the app.</p>
+        ${counts.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;">${counts.map(([k, n]) => `<div><div style="font-size:22px;font-weight:800;">${n}</div><div style="font-size:12px;color:var(--text-muted);">${jrEsc(GD_STATUS[k] || k)}</div></div>`).join('')}</div>` : '<div style="font-size:13px;color:var(--text-muted);">Nothing yet.</div>'}
+        ${Object.keys(d.guide.steps_done || {}).length ? `<p style="margin-top:10px;font-size:13px;">Steps done while it was showing: ${[1, 2, 3, 4].map(n => `step ${n}: <b>${d.guide.steps_done[n] || 0}</b>`).join(' · ')}</p>` : ''}
+      </div>
+      <div class="card" style="margin-bottom:16px;" id="gd-compare">
+        <h2>Did it help?</h2>
+        <p>Accounts made in this period, as on the Funnel page (same people left out). "Saw the guide" only counts people who allowed analytics, so some who saw it will be in the other row.</p>
+        <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;">${head('')}${row('Saw the guide', d.comparison.saw_guide)}${row("Didn't", d.comparison.did_not)}</table></div>
+        ${d.before_after ? `<h3 style="font-size:14px;margin:18px 0 6px;">Before and after it was switched on</h3>
+          <p style="font-size:13px;">Accounts made in the ${d.before_after.days_each} days before and the ${d.before_after.days_each} days after ${new Date(d.before_after.switched_on).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}. Everyone counts here, whatever their analytics choice. With numbers this small, look at the counts first.</p>
+          <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;" id="gd-before-after">${head('')}${row('Before', d.before_after.before)}${row('After', d.before_after.after)}</table></div>`
+          : '<p style="font-size:13px;color:var(--text-muted);" id="gd-before-after">Before and after figures start once it is switched on.</p>'}
+      </div>`;
+  } catch (e) {
+    status.textContent = '';
+    body.innerHTML = `<div class="card" style="color:#b91c1c;font-size:13px;">Couldn't load (${jrEsc(e.message)}). If this is new, check the worker with guidance/handler.js is deployed and sql/2026-12-guidance.sql has been run.</div>`;
+  }
+}
+async function saveGuidance(change) {
+  if (change.enabled === true && !confirm('Switch the Getting started guide on for new tilers? It reaches the apps within about 5 minutes.')) return;
+  try {
+    const r = await fetch(WORKER_URL + '/api/admin/guidance', { method: 'POST', headers: { 'Content-Type': 'application/json', ...adminHeaders() }, body: JSON.stringify(change) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || r.status);
+    showToast(change.enabled === undefined ? 'Saved' : (change.enabled ? 'Guide switched on' : 'Guide switched off'));
+  } catch (e) { showToast("Couldn't save: " + e.message, 'error'); }
+  loadGuidance();
+}
+
 async function loadSecurity() {
   const el = document.getElementById('security-body');
   el.innerHTML = '<div class="loading">Loading…</div>';
@@ -1140,6 +1229,7 @@ function showPage(name) {
   if (name === 'marketing') loadMarketing();
   if (name === 'checklist') loadChecklist();
   if (name === 'security') loadSecurity();
+  if (name === 'guidance') loadGuidance();
   if (name === 'autotest') clearTestResults();
 }
 

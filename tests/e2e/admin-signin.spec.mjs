@@ -119,7 +119,7 @@ test("signing out ends the session on the server", async ({ page }) => {
   await page.goto("/admin/");
   await expect(page.locator("#login-screen")).toBeHidden();
   await openSidebar(page);
-  await page.locator(".logout-btn").click();
+  await Promise.all([page.waitForEvent("load"), page.locator(".logout-btn").click()]);   // sign-out reloads the page
   await expect(page.locator("#login-screen")).toBeVisible();
   const del = calls.find(c => c.path === "/api/admin/session" && c.method === "DELETE");
   expect(del.session).toBe(TOKEN);
