@@ -2511,11 +2511,11 @@ async function completeOAuthSignIn(accessToken, refreshToken, expiresIn, opts = 
             const welcomeKey = "tileiq-welcome-sent-" + user.id;
             if (user.email && brandNew && !localStorage.getItem(welcomeKey)) {
                 localStorage.setItem(welcomeKey, "1");
-                fetch(TILEIQ_WORKER_URL + "/api/welcome-email", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ email: user.email, name: user.user_metadata?.full_name || user.user_metadata?.name || "" })
-                }).catch(() => {});
+                // The worker sends it to the signed-in account's own address, once (Dec 2026).
+                const welcomeName = user.user_metadata?.full_name || user.user_metadata?.name || "";
+                jobsAuthHeaders().then(h => fetch(TILEIQ_WORKER_URL + "/api/welcome-email", {
+                    method: "POST", headers: h, body: JSON.stringify({ name: welcomeName })
+                })).catch(() => {});
             }
         } catch(e) { console.warn("Welcome email (social sign-up) failed:", e.message); }
         if (currentUser?.id) { initPushNotifications().catch(e => console.warn('OneSignal init error:', e)); }
@@ -2647,17 +2647,16 @@ async function authSignUp() {
             return;
         }
         // No email verification required — sign in immediately
-        // Send welcome email
-        fetch(TILEIQ_WORKER_URL + "/api/welcome-email", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email, name })
-        }).catch(() => {});
         document.getElementById("si-email").value    = email;
         document.getElementById("si-password").value = password;
         TQA.suppressLogin = true;
         try { await authSignIn(); } finally { TQA.suppressLogin = false; }
         if (currentUser) TQA.track("sign_up", { method: "app" });
+        // Welcome email: needs the new sign-in, so it goes after it (the worker sends it to this
+        // account's own address, once; Dec 2026).
+        if (currentUser) jobsAuthHeaders().then(h => fetch(TILEIQ_WORKER_URL + "/api/welcome-email", {
+            method: "POST", headers: h, body: JSON.stringify({ name })
+        })).catch(() => {});
         // Bake the chosen region into this brand-new account's very first
         // settings row. authSignIn() has just set `settings = {...DEFAULT_SETTINGS}`
         // in memory (nothing saved to Supabase yet, since there's no existing
@@ -2693,6 +2692,7 @@ async function authSignUp() {
 
 async function authSignOut() {
     if (isGuest() && !confirm("You're using TileIQ as a guest.\n\nIf you sign out now you won't be able to get back to your jobs and estimates. Create a free account first to keep them (Home → Create your free account).\n\nSign out anyway?")) return;
+    adminSignOut();   // ends an in-app admin session too, if there is one
     // Force sync any pending changes before clearing state
     if (currentUser && jobs.length) {
         clearTimeout(_syncTimer);
@@ -13956,19 +13956,48 @@ async function deleteAccount() {
 }
 
 
-function goAdmin() {
+async function goAdmin() {
+    if (!(await ensureAdminSession())) return;
     show("screen-admin");
     loadAdminData();
 }
 
-// The worker verifies this against Supabase and checks the resulting user
-// against the admin allowlist server-side (isAuthedAdmin()) — nothing
-// admin-granting is hardcoded in this shipped file any more.
-function adminAuthHeader() {
+// In-app admin sign-in (Dec 2026). Being signed in as the admin account is no longer enough on its
+// own: the worker also wants a current authenticator code, then hands back a short-lived admin
+// session (8 hours at most, 30 minutes idle). It's kept in sessionStorage only and sent as
+// x-admin-session. Nothing admin-granting is hardcoded in this shipped file.
+const ADMIN_SESSION_KEY = "tileiq_admin_session";
+function adminSessionToken() { try { return sessionStorage.getItem(ADMIN_SESSION_KEY) || ""; } catch (e) { return ""; } }
+function clearAdminSession() { try { sessionStorage.removeItem(ADMIN_SESSION_KEY); } catch (e) {} }
+async function ensureAdminSession() {
+    const tok = adminSessionToken();
+    if (tok) {
+        try {
+            const r = await fetch(TILEIQ_WORKER_URL + "/api/admin/session", { headers: { "x-admin-session": tok } });
+            if (r.ok) return true;
+        } catch (e) { alert("Couldn't reach the server."); return false; }
+        clearAdminSession();
+    }
+    const code = (prompt("Admin: enter the 6-digit code from your authenticator app") || "").trim();
+    if (!code) return false;
     try {
-        const session = JSON.parse(localStorage.getItem("sb-lzwmqabxpxuuznhbpewm-auth-token") || "null");
-        return session?.access_token ? { "Authorization": "Bearer " + session.access_token } : {};
-    } catch(e) { return {}; }
+        const h = await jobsAuthHeaders();
+        const r = await fetch(TILEIQ_WORKER_URL + "/api/admin/session", { method: "POST", headers: h,
+            body: JSON.stringify({ client: "app", code }) });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.token) { try { sessionStorage.setItem(ADMIN_SESSION_KEY, j.token); } catch (e) {} return true; }
+        alert(j.error || "Couldn't sign in to the admin.");
+    } catch (e) { alert("Couldn't reach the server."); }
+    return false;
+}
+async function adminSignOut() {
+    const tok = adminSessionToken();
+    clearAdminSession();
+    if (tok) fetch(TILEIQ_WORKER_URL + "/api/admin/session", { method: "DELETE", headers: { "x-admin-session": tok } }).catch(() => {});
+}
+function adminAuthHeader() {
+    const tok = adminSessionToken();
+    return tok ? { "x-admin-session": tok } : {};
 }
 
 async function loadAdminData() {
@@ -14021,8 +14050,9 @@ async function loadAdminData() {
 // they don't have (message/content, user_email), so each showed "Unknown" with no text and
 // couldn't be opened.
 async function adminApi(path, opts = {}) {
-    const r = await fetch(TILEIQ_WORKER_URL + path, { ...opts, headers: { ...(await jobsAuthHeaders()), ...(opts.headers || {}) } });
-    if (!r.ok) throw new Error(r.status === 401 ? "Not signed in as the admin account" : "Error " + r.status);
+    const r = await fetch(TILEIQ_WORKER_URL + path, { ...opts, headers: { "Content-Type": "application/json", ...adminAuthHeader(), ...(opts.headers || {}) } });
+    if (r.status === 401) clearAdminSession();
+    if (!r.ok) throw new Error(r.status === 401 ? "Admin session ended. Close and reopen the admin screen." : "Error " + r.status);
     return r.json();
 }
 const _admAgo = ts => {
@@ -14131,7 +14161,7 @@ async function sendAdminUserPush() {
         const [pushResult, emailResult] = await Promise.allSettled([
             fetch("https://damp-bread-e0f9.kevin-woodley.workers.dev", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: { "Content-Type": "application/json", ...adminAuthHeader() },
                 body: JSON.stringify({ action: "test_push", user_id: user.id, title: "Message from TileIQ", body: msg })
             }).then(r => r.json()),
             fetch("https://damp-bread-e0f9.kevin-woodley.workers.dev/api/admin/send-user-email", {
@@ -14160,7 +14190,7 @@ async function sendAdminTestPush() {
         // else's device instead of their own.
         const resp = await fetch("https://damp-bread-e0f9.kevin-woodley.workers.dev", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { ...(await jobsAuthHeaders()), ...adminAuthHeader() },
             body: JSON.stringify({ action: "test_push", user_id: currentUser.id })
         });
         const r = await resp.json();
@@ -19446,8 +19476,8 @@ function showCreateAccountSheet(thenPaywall) {
                 stored.user = currentUser;
                 localStorage.setItem("sb-lzwmqabxpxuuznhbpewm-auth-token", JSON.stringify(stored));
             } catch (_) {}
-            fetch(TILEIQ_WORKER_URL + "/api/welcome-email", { method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ email, name }) }).catch(() => {});
+            jobsAuthHeaders().then(h => fetch(TILEIQ_WORKER_URL + "/api/welcome-email", { method: "POST", headers: h,
+                body: JSON.stringify({ name }) })).catch(() => {});
             TQA.track("sign_up", { method: "guest_upgrade" });
             try { PartnerCode.onHome(); } catch (_) {}
             rememberRealAccount();
