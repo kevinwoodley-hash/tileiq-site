@@ -753,7 +753,7 @@ body {
     <div class="page" id="page-funnel">
       <div class="page-header">
         <h1>Funnel</h1>
-        <p>From a website visit to a paying subscriber, and where people stop. Visits and store taps are every visitor, counted anonymously; the account steps follow the accounts created in the period (yours and the demo account left out; sample jobs don't count as estimates). People trying the app without an account show up in Google Analytics and PostHog (first_estimate_created), not here.</p>
+        <p>From a website visit to a paying subscriber, and where people stop. Visits and store taps are every visitor, counted anonymously; the account steps follow the accounts created in the period, guests included (yours, the demo account, test phones and accounts marked as test on the Users page left out; sample jobs don't count as estimates). <b>Customer journeys</b> below splits the same accounts into guests and registrations, counting each person once.</p>
       </div>
       <div style="flex:1;overflow:auto;padding:0 24px 24px;">
         <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px;">
@@ -1458,6 +1458,7 @@ async function loadFunnel() {
         <div class="card"><div style="font-size:12px;color:var(--text-muted);">Trial → paying</div><div style="font-size:28px;font-weight:800;" id="fn-trial-paid">${p(d.subscriptions.trial_to_paid)}</div><div style="font-size:12px;color:var(--text-muted);">${d.subscriptions.in_trial} in trial · ${d.subscriptions.paying} paying · ${d.subscriptions.lapsed} lapsed</div></div>
         <div class="card"><div style="font-size:12px;color:var(--text-muted);">Account → paying</div><div style="font-size:28px;font-weight:800;">${p(d.rates.account_to_paying)}</div></div>
       </div>
+      ${renderFunnelJourneys(d.journeys)}
       <div class="card" style="margin-bottom:16px;" id="fn-costs"></div>
       <div class="card" style="margin-bottom:16px;"><h2>Where visitors come from</h2>
         <p>Visits and store taps by source / medium. Which source each account came from is in Google Analytics (sign_up carries the Play install source) and PostHog.</p>
@@ -1471,6 +1472,46 @@ async function loadFunnel() {
     body.innerHTML = `<div class="card" style="color:#b91c1c;font-size:13px;">Couldn't load the funnel (${jrEsc(e.message)}). If this is new, check the worker with funnel/handler.js is deployed.</div>`;
   }
 }
+// Customer journeys (Dec 2026): one record per account, guests and registrations never counted twice.
+function renderFunnelJourneys(j) {
+  if (!j) return '';
+  const th = 'text-align:left;padding:8px 10px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);border-bottom:1px solid var(--border);';
+  const td = 'padding:8px 10px;font-size:13px;border-bottom:1px solid var(--border);';
+  const p = v => v === null || v === undefined ? '–' : v + '%';
+  const cell = s => `<b>${s.count}</b>${s.of_accounts !== null ? ` <span style="color:var(--text-muted);">(${p(s.of_accounts)})</span>` : ''}`;
+  const a = j.accounts;
+  const groups = j.groups.filter(g => g.key === 'all' || g.accounts > 0);
+  const steps = j.groups[0].steps;
+  const groupTable = `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;" id="fn-groups">
+    <tr><th style="${th}">Step</th>${groups.map(g => `<th style="${th}text-align:right;" data-group="${g.key}">${jrEsc(g.label)}<br><span style="text-transform:none;letter-spacing:0;">${g.accounts} account${g.accounts === 1 ? '' : 's'}</span></th>`).join('')}</tr>
+    ${steps.map((s, i) => `<tr data-step="${s.key}"><td style="${td}font-weight:600;">${jrEsc(s.label)}</td>${groups.map(g => `<td style="${td}text-align:right;">${cell(g.steps[i])}</td>`).join('')}</tr>`).join('')}
+    <tr data-step="paying_now"><td style="${td}font-weight:600;">Paying now</td>${groups.map(g => `<td style="${td}text-align:right;"><b>${g.paying_now}</b></td>`).join('')}</tr>
+  </table></div>`;
+  const small = (rows, label) => rows.length ? `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;">
+    <tr><th style="${th}">${label}</th><th style="${th}text-align:right;">Accounts</th><th style="${th}text-align:right;">Started</th><th style="${th}text-align:right;">Sent</th><th style="${th}text-align:right;">Store trial</th><th style="${th}text-align:right;">Paid</th></tr>
+    ${rows.map(r => { const st = k => r.steps.find(x => x.key === k); return `<tr><td style="${td}font-weight:600;">${jrEsc(r.label)}</td><td style="${td}text-align:right;">${r.accounts}</td><td style="${td}text-align:right;">${cell(st('started'))}</td><td style="${td}text-align:right;">${cell(st('sent'))}</td><td style="${td}text-align:right;">${cell(st('store_trial'))}</td><td style="${td}text-align:right;">${cell(st('paid'))}</td></tr>`; }).join('')}
+  </table></div>` : '<div style="font-size:13px;color:var(--text-muted);">No accounts in this period.</div>';
+  const fp = j.groups[0].free_period;
+  return `<div class="card" style="margin-bottom:16px;" id="fn-journeys">
+      <h2>Customer journeys</h2>
+      <p>Each account once. A guest who registers keeps the same account, so they show as "guest, then registered", never as two people. Percentages are of each column's accounts; with numbers this small, look at the counts first.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:12px 0 16px;" id="fn-accounts">
+        <div><div style="font-size:12px;color:var(--text-muted);">Accounts</div><div style="font-size:24px;font-weight:800;">${a.total}</div></div>
+        <div><div style="font-size:12px;color:var(--text-muted);">Started as a guest</div><div style="font-size:24px;font-weight:800;">${a.started_as_guest}</div></div>
+        <div><div style="font-size:12px;color:var(--text-muted);">Registered straight away</div><div style="font-size:24px;font-weight:800;">${a.direct}</div></div>
+        <div><div style="font-size:12px;color:var(--text-muted);">Guest → registered</div><div style="font-size:24px;font-weight:800;" id="fn-upgrade-rate">${p(a.guest_to_registered)}</div><div style="font-size:12px;color:var(--text-muted);">${a.upgraded} of ${a.started_as_guest} guests</div></div>
+      </div>
+      ${groupTable}
+      <h3 style="font-size:14px;margin:18px 0 6px;">The 14 free days</h3>
+      <p id="fn-free">${fp.ended} account${fp.ended === 1 ? ' has' : 's have'} reached the end of their 14 free days; <b>${fp.ended_with_store_trial}</b> started the store trial (${p(fp.conversion)}), ${fp.ended_without} didn't. ${fp.still_free} ${fp.still_free === 1 ? 'is' : 'are'} still in their free days, so not counted as lost yet.</p>
+      <h3 style="font-size:14px;margin:18px 0 6px;">By platform</h3>
+      ${small(j.platforms, 'Platform')}
+      <h3 style="font-size:14px;margin:18px 0 6px;">By source</h3>
+      ${small(j.sources, 'Source / medium')}
+      <p style="margin-top:10px;font-size:12px;color:var(--text-muted);">Platform is known for ${j.known.platform} of ${a.total} and source for ${j.known.source} of ${a.total}: they come from people who allowed analytics in the app (and partner codes). Everyone is still counted in the steps above. "Came back on a later day" uses app use, saved jobs and sign-ins.</p>
+    </div>`;
+}
+
 function renderFunnelCosts() {
   const box = document.getElementById('fn-costs');
   if (!box || !funnelData) return;
@@ -2621,8 +2662,33 @@ async function loadStats() {
 }
 
 // ── Users ──────────────────────────────────────────────────────
+// Accounts left out of the Funnel and marketing figures (staff, test phones, reviewers). Marked here, kept
+// by the worker in mkt_internal_users; yours and the demo account are listed but can't be unmarked.
+let testAccounts = new Map();
+async function loadTestAccounts() {
+  try { testAccounts = new Map((await api('/api/admin/funnel/test-accounts')).accounts.map(r => [r.user_id, r])); } catch (e) {}
+}
+function testButton(u) {
+  const t = testAccounts.get(u.id);
+  if (t && !t.removable) return `<span class="test-tag" style="font-size:11px;color:var(--text-muted);">Left out of figures</span>`;
+  return `<button class="btn-test" data-id="${u.id}" onclick="toggleTestAccount(this.dataset.id)" style="background:none;border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer;">${t ? 'Test ✓ (undo)' : 'Mark as test'}</button>`;
+}
+async function toggleTestAccount(id) {
+  const marked = testAccounts.has(id);
+  if (!marked && !confirm('Leave this account out of the Funnel and marketing figures as a test account?')) return;
+  try {
+    const r = await fetch(WORKER_URL + '/api/admin/funnel/test-accounts', { method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...adminHeaders() }, body: JSON.stringify({ user_id: id, test: !marked }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || r.status);
+    await loadTestAccounts();
+    loadUsersPage();
+  } catch (e) { showToast("Couldn't change it: " + e.message, 'error'); }
+}
+
 async function loadUsersPage() {
   if (!users.length) await loadUsers();
+  await loadTestAccounts();
   const el = document.getElementById('users-list-body');
   if (!users.length) { el.innerHTML = '<div class="loading">No users found</div>'; return; }
   el.innerHTML = users.map(u => `
@@ -2631,7 +2697,8 @@ async function loadUsersPage() {
         <div class="user-name">${escHtml(u.name || u.email)}</div>
         <div class="user-email">${escHtml(u.email)} · joined ${timeAgo(u.created_at)}${u.last_sign_in_at ? " · last seen " + timeAgo(u.last_sign_in_at) : ""}</div>
       </div>
-      <button class="btn-view" data-id="${u.id}" data-name="${escHtml(u.name || u.email)}" onclick="viewUserJobs(this.dataset.id, this.dataset.name)">View Jobs</button>
+      <div style="display:flex;gap:8px;align-items:center;">${testButton(u)}
+      <button class="btn-view" data-id="${u.id}" data-name="${escHtml(u.name || u.email)}" onclick="viewUserJobs(this.dataset.id, this.dataset.name)">View Jobs</button></div>
     </div>`).join('');
 }
 
