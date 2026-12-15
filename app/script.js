@@ -212,6 +212,7 @@ function show(id) {
     document.body.classList.toggle("no-account", !currentUser);
     if (id === "screen-home") _onAppLanded();
     _currentScreen = id;
+    if (id === "screen-dashboard" || id === "screen-home") setTimeout(() => { try { PushPrimer.check(); } catch (_) {} }, 900);
     try { TQA.screen(id); } catch (_) {}
     if (el) {
         el.classList.remove("hidden");
@@ -1621,6 +1622,31 @@ async function restoreSessionAfterDemo() {
 //   localStorage.setItem("tileiq-help-popups", "on")
 const SHOW_HELP_POPUPS = false || (() => { try { return localStorage.getItem("tileiq-help-popups") === "on"; } catch (_) { return false; } })();
 
+// ── Getting started guide: switches from the server ───────────
+// tile-iq.com/admin → Guidance switches the real-user guide (StartHere's first_estimate track) on or
+// off, and each behaviour that may bring it up. Read from the worker's public GET /api/app-config/guidance
+// at start and every 6 hours, kept on the device for when it's offline. Off until the server says on.
+const GuideConfig = (() => {
+    const K = "tileiq-guide-config";
+    let c = null;
+    try { c = JSON.parse(localStorage.getItem(K) || "null"); } catch (_) {}
+    async function refresh() {
+        try {
+            const r = await fetch(TILEIQ_WORKER_URL + "/api/app-config/guidance", { cache: "no-store" });
+            if (!r.ok) return;
+            const j = await r.json();
+            c = { enabled: j.enabled === true, triggers: j.triggers || {}, at: Date.now() };
+            try { localStorage.setItem(K, JSON.stringify(c)); } catch (_) {}
+        } catch (_) { /* offline: keep what we had */ }
+    }
+    setInterval(() => { if (!c || Date.now() - (c.at || 0) > 6 * 3600e3) refresh(); }, 15 * 60e3);
+    return {
+        refresh,
+        enabled: () => !!(c && c.enabled),
+        trigger: t => !!(c && c.enabled && c.triggers && c.triggers[t] === true),
+    };
+})();
+
 // ── "Start here" guide ────────────────────────────────────────
 // A short checklist for web-demo visitors (tile-iq.com/app/demo), picked by
 // the landing page they came from: /app/demo?try=quoting|admin|reviews|social
@@ -1628,8 +1654,25 @@ const SHOW_HELP_POPUPS = false || (() => { try { return localStorage.getItem("ti
 // app state (the room gets added, the job gets booked, the screen opens) —
 // never by hooking the app's own functions — and each has a "Show me"
 // shortcut. Written as a general guide so it can later serve new real users.
+//
+// Since Dec 2026 it also serves new real users: the "first_estimate" track ("Getting started"),
+// in the apps and the signed-in web app. Not the old popups (SHOW_HELP_POPUPS still only governs
+// the demo tour, tip cards and sample-job cards). For real users it only appears when:
+//   * it's switched on on tile-iq.com/admin → Guidance (GuideConfig below; off by default), and
+//   * the tiler hasn't sent their first estimate yet, hasn't closed it or turned it off in Settings,
+//   * and something they did suggests it would help (each switchable from the admin page):
+//       returned_without_estimate  opened the app a second time without starting an estimate
+//       idle_on_start              a minute on Home or Jobs without starting one
+//       estimate_no_room           back on Home/Jobs with an estimate that has no room measured yet
+//       ready_to_send              back on Home/Jobs with a priced estimate not sent yet
+// It appears as the small pill, never opened over what they're doing. ✕ closes it for good, – keeps it
+// small, Settings → Getting started guide turns it off or on, Help → "Show the getting started guide"
+// brings it back. It retires once the first estimate is sent. Events: "guide" (status, trigger,
+// step_number), through TQA like everything else (analytics choice respected).
 const StartHere = (() => {
     const KEY = "tileiq-starthere";
+    const isDemoUrl = () => new URLSearchParams(location.search).get("demo") === "1";
+    let demoMode = isDemoUrl();
     const byName = n => jobs.find(j => (j.customerName || "") === n);
     const screen = () => document.querySelector(".screen:not(.hidden)")?.id || "";
     const onJob  = n => screen() === "screen-job" && getJob()?.customerName === n;
@@ -1656,6 +1699,15 @@ const StartHere = (() => {
             { text: "Open <b>James Fletcher</b>, a finished job", done: () => onJob("James Fletcher"), go: () => openJob("James Fletcher") },
             { text: "Find <b>Job Photos</b> and <b>Create Social Post</b> on the job", manual: true, go: () => openJob("James Fletcher") },
         ]},
+        first_estimate: { title: "Your first estimate", real: true, items: [
+            { text: "Start an estimate: just your customer's <b>name</b>", done: () => G.jobs().length > 0, go: () => goNewJob() },
+            { text: "Measure <b>one room</b>: length × width is enough", done: () => G.jobs().some(j => (j.rooms || []).length > 0),
+              go: () => { const j = G.latest(x => !(x.rooms || []).length); if (j) { goJob(j.id); setTimeout(goAddRoom, 350); } else goNewJob(); } },
+            { text: "Check the <b>price</b>: materials, labour and total", done: () => G.jobs().some(G.priced),
+              go: () => { const j = G.latest(G.priced) || G.latest(x => (x.rooms || []).length); if (j) { goJob(j.id); setTimeout(goQuote, 350); } else goNewJob(); } },
+            { text: "<b>Send</b> it to your customer", done: () => G.jobs().some(j => j.quoteSentAt),
+              go: () => { const j = G.latest(x => G.priced(x) && !x.quoteSentAt) || G.latest(G.priced); if (j) { goJob(j.id); setTimeout(goQuote, 350); } else goNewJob(); } },
+        ]},
         full: { title: "The whole job, one app", items: [
             { text: "<b>Helen Martin</b>: open her estimate", done: () => screen() === "screen-quote" && getJob()?.customerName === "Helen Martin", go: () => openJob("Helen Martin", goQuote) },
             { text: "<b>Emma Wilson</b>: book her job in", done: () => !!byName("Emma Wilson")?.jobStartDate, go: () => openJob("Emma Wilson", () => typeof showScheduleSheet === "function" && showScheduleSheet()) },
@@ -1663,11 +1715,33 @@ const StartHere = (() => {
             { text: "<b>James Fletcher</b>: finished, invoiced and paid", done: () => onJob("James Fletcher"), go: () => openJob("James Fletcher") },
         ]},
     };
-    const trackKey = (() => { const t = new URLSearchParams(location.search).get("try"); return TRACKS[t] ? t : "full"; })();
-    const track = TRACKS[trackKey];
-    let st = { done: [], collapsed: false, dismissed: false };
-    try { st = { ...st, ...JSON.parse(sessionStorage.getItem(KEY + "-" + trackKey) || "{}") }; } catch(e) {}
-    const save = () => { try { sessionStorage.setItem(KEY + "-" + trackKey, JSON.stringify(st)); } catch(e) {} };
+    // Real tilers' jobs (sample jobs never count) and helpers for the first_estimate track
+    const G = {
+        jobs: () => { try { return getRealJobs(); } catch (_) { return []; } },
+        priced: j => (j.rooms || []).some(r => Number(r?.total) > 0),
+        latest: f => G.jobs().filter(f).sort((a, b) => String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || "")))[0],
+    };
+    // Which guide this is (the demo's or a real tiler's) is settled when it starts
+    let trackKey, track, store, st;
+    function init() {
+        trackKey = demoMode ? (() => { const t = new URLSearchParams(location.search).get("try"); return TRACKS[t] && !TRACKS[t].real ? t : "full"; })() : "first_estimate";
+        track = TRACKS[trackKey];
+        // The demo's progress is kept for the visit; a real tiler's on this device (localStorage)
+        store = demoMode ? sessionStorage : localStorage;
+        st = { done: [], collapsed: !demoMode, dismissed: false, trigger: null, finished: false };
+        try { st = { ...st, ...JSON.parse(store.getItem(KEY + "-" + trackKey) || "{}") }; } catch(e) {}
+    }
+    init();
+    const save = () => { try { store.setItem(KEY + "-" + trackKey, JSON.stringify(st)); } catch(e) {} };
+    const PREF = "tileiq-guide-pref", OPENS = "tileiq-guide-opens";
+    const lsGet = k => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+    const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
+    // Events: the demo keeps its own tour events; real users' go out as "guide"
+    function ev(status, extra) {
+        if (demoMode) return;
+        try { TQA.track("guide", { status, tour: "first_estimate", ...(st.trigger ? { trigger: st.trigger } : {}), ...(extra || {}) }); } catch (_) {}
+    }
+    let landedAt = 0, landedOn = "";
     const SHOW_ON = ["screen-home", "screen-dashboard", "screen-job", "screen-quote", "screen-room", "screen-calendar", "screen-settings", "screen-customers"];
     let el = null, lastSig = "";
 
@@ -1677,9 +1751,11 @@ const StartHere = (() => {
         const sig = JSON.stringify([st.done, st.collapsed, st.dismissed, all]); // not st.pos: moving it needs no redraw
         if (sig === lastSig) return;
         lastSig = sig;
+        const ready = track.real && st.trigger === "ready_to_send" && !all ? G.latest(j => G.priced(j) && !j.quoteSentAt) : null;
+        const pillText = track.real ? (ready ? `🧭 Ready to send: ${esc(ready.customerName || "your estimate")}` : `🧭 Getting started · ${d}/${n}`) : `🧭 Start here · ${d}/${n}`;
         if (st.collapsed && !all) {
             el.innerHTML = `<div class="sh-pillrow">
-                <button type="button" class="sh-pill" data-sh-drag onclick="StartHere.expand()">🧭 Start here · ${d}/${n}</button>
+                <button type="button" class="sh-pill" data-sh-drag onclick="StartHere.expand()">${pillText}</button>
                 <button type="button" class="sh-close" aria-label="Close the guide" onclick="StartHere.dismiss()">✕</button>
             </div>`;
             placeIt();
@@ -1688,14 +1764,16 @@ const StartHere = (() => {
         el.innerHTML = `
             <div class="sh-card">
                 <div class="sh-head" data-sh-drag>
-                    <div><div class="sh-kicker">START HERE · ${d}/${n}</div><div class="sh-title">${all ? "That's TileIQ" : track.title}</div></div>
+                    <div><div class="sh-kicker">${track.real ? "GETTING STARTED" : "START HERE"} · ${d}/${n}</div><div class="sh-title">${all ? (track.real ? "Your first estimate's gone" : "That's TileIQ") : track.title}</div></div>
                     <div class="sh-btns">
                         ${all ? "" : `<button type="button" class="sh-x" aria-label="Minimise" onclick="StartHere.collapse()">–</button>`}
                         <button type="button" class="sh-x" aria-label="Close the guide" onclick="StartHere.dismiss()">✕</button>
                     </div>
                 </div>
                 ${all ? "" : `<p class="sh-tip">Drag this bar to move the guide.</p>`}
-                ${all ? `
+                ${all && track.real ? `
+                <p class="sh-p">Nice one. You'll see here when your customer views or accepts it. That's the guide done.</p>
+                <button type="button" class="sh-link" onclick="StartHere.dismiss()">Close</button>` : all ? `
                 <p class="sh-p">Now try it on your own jobs. 30-day free trial, no card needed.</p>
                 <a class="sh-cta" href="https://play.google.com/store/apps/details?id=com.tileiqpro.android" target="_blank" rel="noopener">Get it on Google Play</a>
                 <a class="sh-cta" href="https://apps.apple.com/gb/app/tileiq-pro/id6787447373" target="_blank" rel="noopener">Download on the App Store</a>
@@ -1747,7 +1825,36 @@ const StartHere = (() => {
         window.addEventListener("resize", placeIt);
     }
 
+    // Real users: may the guide appear at all right now?
+    function realAllowed() {
+        try {
+            if (isDemoAccount() || !GuideConfig.enabled() || lsGet(PREF) === "off") return false;
+        } catch (_) { return false; }
+        return true;
+    }
+    // Real users: has something they did suggested the guide would help? (first time only)
+    function checkTriggers() {
+        if (st.trigger || st.finished || st.dismissed) return;
+        // Not while jobs are still loading (an existing tiler would look like someone with none yet)
+        try { if (isLoadingJobs) return; } catch (_) {}
+        if (["screen-loading", "screen-signin", "screen-signup", "screen-verify", "screen-forgot", ""].includes(screen())) return;
+        if (!firstEstimateStillToSend()) return;
+        const sc = screen(), onStart = sc === "screen-home" || sc === "screen-dashboard";
+        const js = G.jobs(), on = t => GuideConfig.trigger(t);
+        let t = null;
+        if (on("ready_to_send") && onStart && js.some(j => G.priced(j) && !j.quoteSentAt)) t = "ready_to_send";
+        else if (on("estimate_no_room") && onStart && js.some(j => !(j.rooms || []).length)) t = "estimate_no_room";
+        else if (on("returned_without_estimate") && !js.length && Number(lsGet(OPENS) || 0) >= 2) t = "returned_without_estimate";
+        else if (on("idle_on_start") && !js.length && onStart && Date.now() - landedAt >= 60000) t = "idle_on_start";
+        if (!t) return;
+        st.trigger = t; st.collapsed = true;
+        // Steps already done before it appeared are ticked without counting as the guide's doing
+        track.items.forEach((it, i) => { try { if (it.done() && !st.done.includes(i)) st.done.push(i); } catch (_) {} });
+        save();
+        ev("shown");
+    }
     function poll() {
+        if (!demoMode) return pollReal();
         const visible = SHOW_HELP_POPUPS && isDemoAccount() && jobs.length > 0 && !st.dismissed && SHOW_ON.includes(screen());
         if (!visible) { if (el) el.hidden = true; makeRoom(); return; }
         if (!el) {
@@ -1767,6 +1874,39 @@ const StartHere = (() => {
         render();
         makeRoom();
     }
+    function pollReal() {
+        const sc = screen();
+        if (sc !== landedOn) { landedOn = sc; landedAt = Date.now(); }      // for idle_on_start
+        const allowed = realAllowed();
+        if (allowed) checkTriggers();
+        // The first estimate went before the guide was ever needed, or before it had helped with anything
+        // (an existing tiler whose jobs were still loading): retire it quietly, no "done" card
+        let loading = false; try { loading = !!isLoadingJobs; } catch (_) {}
+        if (!loading && !st.finished && !firstEstimateStillToSend() && !st.done.length) { st.finished = true; save(); }
+        const blocked = !!document.querySelector('[id$="-sheet"], #tqa-consent');
+        const visible = allowed && !!st.trigger && !st.dismissed && !st.finished && !blocked && SHOW_ON.includes(screen());
+        if (!visible) { if (el) el.hidden = true; makeRoom(); return; }
+        if (!el) {
+            el = document.createElement("div");
+            el.id = "start-here";
+            el.dataset.tqSpot = "first_estimate_guide";
+            document.body.appendChild(el);
+            wireDrag();
+        }
+        el.hidden = false;
+        let changed = false;
+        track.items.forEach((it, i) => {
+            if (!st.done.includes(i) && it.done()) { st.done.push(i); changed = true; ev("step_done", { step_number: i + 1 }); }
+        });
+        if (st.done.length >= track.items.length && !st.completedShown) {
+            st.completedShown = true; st.collapsed = false; changed = true; ev("completed");
+        }
+        if (changed) save();
+        render();
+        makeRoom();
+    }
+    // Counts app opens for returned_without_estimate: each start, and each return after 30 minutes away
+    function countOpen() { lsSet(OPENS, String(Number(lsGet(OPENS) || 0) + 1)); }
 
     // The guide is fixed over the bottom-right corner, so at the end of a page it sat on top of
     // buttons like Save Room. Leave that much empty space at the end of the screen showing, so
@@ -1786,21 +1926,61 @@ const StartHere = (() => {
     }
 
     return {
-        start() { if (new URLSearchParams(location.search).get("demo") === "1") setInterval(poll, 700); },
-        go(i) { st.collapsed = true; save(); render(); try { track.items[i].go(); } catch(e) { console.warn("StartHere go:", e); } },
+        start() {
+            if (isDemoUrl() && !demoMode) { demoMode = true; init(); }
+            if (demoMode) { setInterval(poll, 700); return; }
+            countOpen();
+            let hiddenAt = 0;
+            document.addEventListener("visibilitychange", () => {
+                if (document.visibilityState === "hidden") hiddenAt = Date.now();
+                else if (hiddenAt && Date.now() - hiddenAt > 30 * 60000) countOpen();
+            });
+            setTimeout(() => { try { GuideConfig.refresh(); } catch (_) {} }, 1500);
+            setInterval(poll, 1000);
+        },
+        go(i) { st.collapsed = true; save(); render(); ev("show_me", { step_number: i + 1 }); try { track.items[i].go(); } catch(e) { console.warn("StartHere go:", e); } },
         tick(i) {
+            if (track.real) return;                     // a real tiler's steps tick themselves
             st.done = st.done.includes(i) ? st.done.filter(x => x !== i) : [...st.done, i];
             if (st.done.includes(i)) TQA.tourStep(trackKey, i + 1);
             if (st.done.length >= track.items.length) { st.collapsed = false; TQA.tourDone(trackKey); }
             save(); render();
         },
-        expand() { st.collapsed = false; save(); render(); },
-        collapse() { st.collapsed = true; save(); render(); },
+        expand() { st.collapsed = false; save(); render(); ev("expanded"); },
+        collapse() { st.collapsed = true; save(); render(); ev("minimised"); },
         dismiss() {
-            if (st.done.length < track.items.length) TQA.tourDismissed(trackKey, st.done.length);
+            if (demoMode) { if (st.done.length < track.items.length) TQA.tourDismissed(trackKey, st.done.length); }
+            else ev(st.done.length >= track.items.length ? "closed_after_done" : "dismissed", { step_number: st.done.length });
             st.dismissed = true; save(); if (el) el.hidden = true; makeRoom();
+            try { StartHere.renderControls(); } catch (_) {}
+        },
+        // Settings and Help (real users only, and only while it's switched on and the first estimate's still to send)
+        offered() { return !demoMode && realAllowedIgnoringPref() && firstEstimateStillToSend(); },
+        isOn() { return lsGet(PREF) !== "off" && !st.dismissed; },
+        setEnabled(on) {
+            lsSet(PREF, on ? "on" : "off");
+            if (on) { st.dismissed = false; if (!st.trigger) st.trigger = "settings"; st.collapsed = true; }
+            save(); ev(on ? "turned_on" : "turned_off"); lastSig = ""; poll();
+        },
+        revisit() {
+            lsSet(PREF, "on");
+            st.dismissed = false; st.finished = false; st.collapsed = false;
+            if (!st.trigger) st.trigger = "revisit";
+            save(); ev("revisited"); lastSig = ""; goStartScreen(); setTimeout(poll, 400);
+        },
+        renderControls() {
+            const offered = StartHere.offered();
+            const card = document.getElementById("guide-setting-card");
+            if (card) card.style.display = offered ? "" : "none";
+            const box = document.getElementById("guide-setting-on");
+            if (box) box.checked = StartHere.isOn();
+            const help = document.getElementById("help-guide-btn");
+            if (help) help.style.display = offered ? "" : "none";
         },
     };
+    function realAllowedIgnoringPref() {
+        try { return !isDemoAccount() && GuideConfig.enabled(); } catch (_) { return false; }
+    }
 })();
 window.StartHere = StartHere;
 StartHere.start();
@@ -2672,10 +2852,8 @@ async function authSignUp() {
                 );
             }
         } catch (eRegion) { console.warn("region save failed:", eRegion.message); }
-        // authSignIn() just navigated straight to screen-home -- override that
-        // for this brand-new account only, so they see the permissions primer
-        // first. Existing accounts signing in normally never hit this path.
-        show("screen-permissions-primer");
+        // A brand-new account goes straight in (Dec 2026): the "Turn on notifications" screen now
+        // comes after their first estimate is sent (PushPrimer), not at sign-up.
     } catch(e) {
         // Network error - try signing in anyway, Supabase may have created the account
         try {
@@ -12863,6 +13041,7 @@ function goBack() {
 
 function goHelp() {
     show("screen-help");
+    try { StartHere.renderControls(); } catch (_) {}
     document.getElementById("help-input")?.focus();
 }
 
@@ -13678,6 +13857,7 @@ function goSettings() {
     try { TesterFeedback.renderSettings(); } catch (_) {}
     try { PartnerCode.renderSettings(); } catch (_) {}
     try { renderStartScreenSetting(); } catch (_) {}
+    try { StartHere.renderControls(); } catch (_) {}
     const s = settings;
     updateGCalButton();
     document.getElementById("set-ai-receptionist").checked = s.aiReceptionistEnabled || false;
@@ -15050,7 +15230,11 @@ async function initPushNotifications() {
             const { OneSignalCapacitor: OneSignal } = window.Capacitor?.Plugins || {};
             if (OneSignal) {
                 await OneSignal.initialize({ appId: "dc2bf0d9-3071-4c44-b1c6-76adc54db456" });
-                await OneSignal.Notifications.requestPermission(true);
+                // Dec 2026: no permission prompt here any more. This runs at every sign-in, including
+                // the guest account made on a new user's first tap of Next, so the system dialog used to
+                // land in the middle of their first estimate. PushPrimer offers it once, after the first
+                // estimate is sent. (The old call, OneSignal.Notifications.requestPermission(), isn't a
+                // method of the native plugin object, so it threw and the login below never ran.)
                 console.log("OneSignal iOS Capacitor plugin initialized");
                 if (currentUser?.id) {
                     await OneSignal.login({ externalId: currentUser.id });
@@ -15107,38 +15291,96 @@ async function initPushNotifications() {
     } catch(e) { console.warn("initPushNotifications error:", e.message); }
 }
 
-/* ---- Onboarding permissions primer (shown once, right after a brand-new
-   signup — see authSignUp()). initPushNotifications() already requests the
-   iOS notification prompt during sign-in, so calling it again here is a
-   harmless no-op there; Android has never had an explicit permission
-   request at all until now (OneSignalPlugin.requestPermission() used to be
-   a no-op — see OneSignalManager.java), so this is the one that actually
-   matters. Location was previously only ever requested reactively, the
-   first time someone tapped "Use GPS" deep in New Job. */
-async function completeOnboardingPermissions() {
-    const btn = document.getElementById("perms-primer-btn");
-    if (btn) { btn.disabled = true; btn.textContent = "Enabling…"; }
-    try {
-        const platform = window.Capacitor?.getPlatform();
-        if (platform === "ios") {
-            const { OneSignalCapacitor: OneSignal } = window.Capacitor?.Plugins || {};
-            if (OneSignal) { try { await OneSignal.Notifications.requestPermission(true); } catch(e) {} }
-        } else {
-            const { OneSignalPlugin } = window.Capacitor?.Plugins || {};
-            if (OneSignalPlugin) { try { await OneSignalPlugin.requestPermission(); } catch(e) {} }
-        }
-    } catch(e) { console.warn("onboarding notification permission error:", e.message); }
-    try {
-        await new Promise((resolve) => {
-            if (!navigator.geolocation) { resolve(); return; }
-            navigator.geolocation.getCurrentPosition(() => resolve(), () => resolve(), { timeout: 8000 });
-        });
-    } catch(e) {}
-    TQA.onboarding("completed");
-    finishOnboardingPermissions();
-}
-function skipOnboardingPermissions() { TQA.onboarding("skipped"); finishOnboardingPermissions(); }
-function finishOnboardingPermissions() { goStartScreen(); }
+/* ---- "Turn on notifications" (PushPrimer, Dec 2026) -------------------------------------------
+   The system notification dialog is never shown during sign-up, guest account creation or an
+   estimate. Instead, after a real estimate has been sent (any method: email, WhatsApp, share, copy
+   link), the next time the tiler lands on Jobs or Home they get this app screen once, explaining
+   why notifications help. Only "Turn on notifications" shows the system dialog. It's offered once
+   per device, and not at all if notifications are already allowed, already refused (the system
+   won't ask again) or on the web app / online demo. */
+const PushPrimer = (() => {
+    const DUE = "tileiq_push_primer_due", DONE = "tileiq_push_primer_done";
+    const ls = { get: k => { try { return localStorage.getItem(k); } catch (_) { return null; } },
+                 set: (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} },
+                 del: k => { try { localStorage.removeItem(k); } catch (_) {} } };
+    const native = () => !!window.Capacitor?.isNativePlatform?.();
+    const plugins = () => window.Capacitor?.Plugins || {};
+    let returnTo = null, busy = false;
+
+    // { granted, canRequest } without showing anything, or null if it can't be told.
+    async function state() {
+        try {
+            if (window.Capacitor?.getPlatform?.() === "ios") {
+                const P = plugins().OneSignalCapacitor;
+                if (!P) return null;
+                const g = await P.getPermission(), c = await P.canRequestPermission();
+                return { granted: !!g?.permission, canRequest: !!c?.canRequest };
+            }
+            const P = plugins().OneSignalPlugin;
+            if (!P?.getPermissionState) return null;          // older native build
+            const r = await P.getPermissionState();
+            return { granted: !!r?.granted, canRequest: !!r?.canRequest };
+        } catch (_) { return null; }
+    }
+    function track(status, extra) { try { TQA.track("onboarding_permissions", { status, trigger: "after_send", ...(extra || {}) }); } catch (_) {} }
+
+    // Called from _markQuoteSent(): remember to offer it, outside the estimate.
+    function noteSent(job) {
+        if (!native() || !job || job.isDemo) return;
+        try { if (isDemoAccount()) return; } catch (_) {}
+        if (ls.get(DONE)) return;
+        ls.set(DUE, "1");
+    }
+
+    // Called a moment after Jobs or Home is shown.
+    async function check() {
+        if (busy || !native() || ls.get(DONE) || !ls.get(DUE)) return;
+        try { if (isDemoAccount()) return; } catch (_) {}
+        if (!["screen-dashboard", "screen-home"].includes(_currentScreen)) return;
+        // Don't stack on another sheet (analytics choice, account, free-limit…)
+        if (document.querySelector('[id$="-sheet"], #tqa-consent')) return;
+        busy = true;
+        try {
+            const st = await state();
+            if (st && (st.granted || !st.canRequest)) {          // nothing to offer: never again
+                ls.set(DONE, st.granted ? "already_allowed" : "cannot_ask"); ls.del(DUE); return;
+            }
+            if (!["screen-dashboard", "screen-home"].includes(_currentScreen)) return;
+            returnTo = _currentScreen;
+            ls.set(DONE, "offered"); ls.del(DUE);
+            show("screen-permissions-primer");
+            track("shown");
+        } finally { busy = false; }
+    }
+
+    async function allow() {
+        const btn = document.getElementById("perms-primer-btn");
+        if (btn) { btn.disabled = true; btn.textContent = "Turning on…"; }
+        let granted = false;
+        try {
+            if (window.Capacitor?.getPlatform?.() === "ios") {
+                const P = plugins().OneSignalCapacitor;
+                if (P) granted = !!(await P.requestPermission({ fallbackToSettings: false }))?.permission;
+            } else {
+                const P = plugins().OneSignalPlugin;
+                if (P) granted = !!(await P.requestPermission())?.granted;
+            }
+        } catch (e) { console.warn("notification permission error:", e.message); }
+        ls.set(DONE, granted ? "allowed" : "declined");
+        track("completed", { granted });
+        finish();
+        if (btn) { btn.disabled = false; btn.textContent = "Turn on notifications"; }
+    }
+    function skip() { ls.set(DONE, "not_now"); track("skipped"); finish(); }
+    function finish() {
+        const back = returnTo; returnTo = null;
+        if (back === "screen-home") goHome(); else goDashboard();
+    }
+    return { noteSent, check, allow, skip, state, _keys: { DUE, DONE } };
+})();
+// Kept for the screen's buttons and older callers.
+function completeOnboardingPermissions() { return PushPrimer.allow(); }
+function skipOnboardingPermissions() { PushPrimer.skip(); }
 
 function showPushBanner(title, body, data) {
     const existing = document.getElementById("push-banner");
@@ -19150,6 +19392,7 @@ async function sendQuoteShare() {
 
 function _markQuoteSent(j, method) {
     recordFreeSend(j);
+    try { PushPrimer.noteSent(j); } catch (_) {}    // offered later, on Jobs or Home, never mid-estimate
     TQA.track("quote_sent", { method: method || "other" });
     TQA.quoteSent(j);
     if (!j.quoteStatus || j.quoteStatus === "pending") {

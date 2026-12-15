@@ -498,27 +498,21 @@
      for, then triggers both native prompts in sequence. Never shown again
      after this (existing accounts skip straight to screen-home as before). -->
 <div id="screen-permissions-primer" class="screen hidden">
+    <!-- "Turn on notifications": offered once, after the first estimate is sent (PushPrimer in script.js). -->
     <div class="page-body" style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 24px;min-height:100vh;text-align:center;">
         <div style="font-size:48px;margin-bottom:20px;">🔔</div>
-        <h1 style="font-size:22px;font-weight:800;margin-bottom:16px;">Stay on top of your jobs</h1>
-        <div style="width:100%;max-width:340px;background:var(--card);border-radius:16px;padding:20px;margin-bottom:24px;border:1px solid var(--border);text-align:left;">
-            <div style="display:flex;gap:12px;margin-bottom:16px;">
+        <h1 style="font-size:22px;font-weight:800;margin-bottom:16px;">Know when your customer replies</h1>
+        <div style="width:100%;max-width:340px;background:var(--surface);border-radius:16px;padding:20px;margin-bottom:24px;border:1px solid var(--border);text-align:left;">
+            <div style="display:flex;gap:12px;">
                 <span style="font-size:20px;">🔔</span>
                 <div>
                     <div style="font-weight:700;font-size:14px;margin-bottom:2px;">Notifications</div>
-                    <div style="font-size:13px;color:var(--text-muted);line-height:1.5;">Know the moment a customer views, accepts or declines an estimate.</div>
-                </div>
-            </div>
-            <div style="display:flex;gap:12px;">
-                <span style="font-size:20px;">📍</span>
-                <div>
-                    <div style="font-weight:700;font-size:14px;margin-bottom:2px;">Location</div>
-                    <div style="font-size:13px;color:var(--text-muted);line-height:1.5;">Auto-fill customer addresses with GPS when you're stood on site.</div>
+                    <div style="font-size:13px;color:var(--muted);line-height:1.5;">Your estimate's on its way. Turn on notifications to know the moment your customer views, accepts or declines it. You can change this any time in your phone's settings.</div>
                 </div>
             </div>
         </div>
-        <button id="perms-primer-btn" onclick="completeOnboardingPermissions()" class="btn-primary" style="width:100%;max-width:340px;margin-bottom:14px;">Enable &amp; Continue</button>
-        <button onclick="skipOnboardingPermissions()" style="background:none;border:none;color:var(--text-muted);font-size:13px;text-decoration:underline;cursor:pointer;">Not now</button>
+        <button id="perms-primer-btn" onclick="completeOnboardingPermissions()" class="btn-primary" style="width:100%;max-width:340px;margin-bottom:14px;">Turn on notifications</button>
+        <button onclick="skipOnboardingPermissions()" style="background:none;border:none;color:var(--muted);font-size:13px;text-decoration:underline;cursor:pointer;">Not now</button>
     </div>
 </div>
 
@@ -2559,6 +2553,7 @@
     <div id="help-suggestions" style="padding:12px 16px;border-bottom:1px solid var(--border);flex-shrink:0;">
         <div style="font-size:11px;color:var(--text-muted);font-weight:600;margin-bottom:8px;text-transform:uppercase;letter-spacing:0.5px;">Quick questions</div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <button id="help-guide-btn" onclick="StartHere.revisit()" class="help-chip" style="display:none;border-color:var(--amber);">🧭 Show the getting started guide</button>
             <button onclick="helpAsk('How do I create a new estimate?')" class="help-chip">How do I create an estimate?</button>
             <button onclick="helpAsk('How do I add rooms to a job?')" class="help-chip">Adding rooms</button>
             <button onclick="helpAsk('How does wastage percentage work?')" class="help-chip">Wastage %</button>
@@ -2626,6 +2621,14 @@
                 <label style="display:flex;gap:10px;align-items:center;font-size:15px;cursor:pointer;padding:8px 0;">
                     <input type="radio" name="start-screen" id="start-screen-dashboard" value="dashboard" onchange="setStartScreen(this.value)" style="width:20px;height:20px;"> Dashboard
                 </label>
+            </div>
+            <!-- Getting started guide: only while it's switched on (admin) and the first estimate's still to send; StartHere.renderControls() -->
+            <div class="form-card" id="guide-setting-card" style="margin-top:12px;display:none;">
+                <div class="form-section-label">Getting started guide</div>
+                <label style="display:flex;gap:10px;align-items:center;font-size:15px;cursor:pointer;padding:8px 0;">
+                    <input type="checkbox" id="guide-setting-on" onchange="StartHere.setEnabled(this.checked)" style="width:20px;height:20px;"> Show tips for your first estimate
+                </label>
+                <div style="font-size:13px;color:var(--muted);">A small "Getting started" button that shows the next step. It goes once your first estimate's sent.</div>
             </div>
             <div class="form-card" style="margin-top:12px;">
                 <div class="form-section-label">Sample data</div>
