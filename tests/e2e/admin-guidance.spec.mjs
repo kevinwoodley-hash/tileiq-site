@@ -86,3 +86,25 @@ test("if the worker isn't ready it says what to check", async ({ page }) => {
   await page.locator("#nav-guidance").click();
   await expect(page.locator("#gd-body")).toContainText("sql/2026-12-guidance.sql");
 });
+
+test("store trial and paid are shown when the worker checked them, with help asked from the guide", async ({ page }) => {
+  const withSubs = sx => ({ ...sx, rates: { ...sx.rates } });
+  const saw = { ...s(4, 3, 2, 1, 1), store_trial: 2, paid: 1 }; saw.rates.store_trial = 50; saw.rates.paid = 25;
+  const didnt = { ...s(24, 7, 6, 3, 2), store_trial: 3, paid: 1 }; didnt.rates.store_trial = 12.5; didnt.rates.paid = 4.2;
+  const data = { ...ON, subscriptions: true, guide: { ...ON.guide, asked_help: 2, by_status: { ...ON.guide.by_status, help_opened: 2 } },
+    comparison: { saw_guide: withSubs(saw), did_not: withSubs(didnt) } };
+  await openGuidance(page, () => data, []);
+  const cmp = page.locator("#gd-compare");
+  await expect(cmp).toContainText("Store trial");
+  await expect(cmp).toContainText("Paid");
+  await expect(cmp.locator("tr").nth(1)).toContainText("1 (25%)");
+  await expect(cmp).toContainText("the goal is tilers who go on to pay");
+  await expect(page.locator("#gd-usage")).toContainText("2 asked TileIQ for help from it");
+  await expect(page.locator("#gd-usage")).toContainText('"Ask TileIQ" from the guide');
+});
+
+test("without subscription figures it says why, and the table doesn't pretend", async ({ page }) => {
+  await openGuidance(page, () => ({ ...ON, subscriptions: false }), []);
+  await expect(page.locator("#gd-compare th", { hasText: "Store trial" })).toHaveCount(0);
+  await expect(page.locator("#gd-compare")).toContainText("Store trial and paid aren't shown");
+});
