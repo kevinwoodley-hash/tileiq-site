@@ -525,7 +525,25 @@ body {
     <div class="page active" id="page-support">
       <div class="page-header">
         <h1>Support</h1>
-        <p>Conversations from tilers via the in-app inbox</p>
+        <p>Chats with tilers in the app and visitors on the website</p>
+        <div id="kevin-online" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;">
+          <label style="display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer;">
+            <input type="checkbox" id="kevin-online-toggle" onchange="setKevinOnline(this.checked)" style="width:18px;height:18px;">
+            I'm online for live chat
+          </label>
+          <span id="kevin-online-note" style="font-size:12px;color:var(--text-muted);">Off: chats say you'll reply later (app Inbox or email)</span>
+          <button type="button" class="refresh-btn" id="kevin-hours-btn" onclick="toggleHoursEditor()" style="width:auto;padding:4px 10px;font-size:12px;">Set hours…</button>
+        </div>
+        <style>.kh-day-short{display:none}@media (max-width:520px){.kh-day-long{display:none}.kh-day-short{display:inline}}</style>
+        <div id="kevin-hours" hidden style="margin-top:10px;background:var(--surface,#fff);border:1px solid var(--border,#e2e8f0);border-radius:10px;padding:12px;max-width:440px;">
+          <label style="display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer;margin-bottom:8px;">
+            <input type="checkbox" id="kevin-hours-on" style="width:18px;height:18px;"> Show me as online during these hours (UK time)
+          </label>
+          <div id="kevin-hours-days"></div>
+          <div style="font-size:12px;color:var(--text-muted);margin:8px 0;">Outside them, chats say when you're next online. Ticking "I'm online" still works any time; unticking it during your hours turns you off until they end today.</div>
+          <div id="kevin-hours-err" style="color:var(--red);font-size:12px;margin-bottom:6px;" hidden></div>
+          <button type="button" class="send-btn" id="kevin-hours-save" onclick="saveKevinHours()" style="width:auto;padding:8px 16px;">Save hours</button>
+        </div>
       </div>
       <div class="support-layout">
         <div class="conv-list">
@@ -1184,6 +1202,8 @@ if (ADMIN_SESSION) {
 // ── Init ───────────────────────────────────────────────────────
 function init() {
   loadConversations();
+  loadKevinOnline();
+  liveChatStart();
   loadUsers();
   const hash = location.hash;
   if (hash.startsWith('#conversation-')) {
@@ -2504,24 +2524,27 @@ async function openThread(convId) {
       <div style="flex:1;">
         <div class="thread-name">${escHtml(name || 'Tiler')}</div>
         <div class="thread-email">${escHtml(email || '')}</div>
+        <div id="thread-watching" style="font-size:12px;"></div>
       </div>
       <button onclick="deleteThread('${convId}')" title="Delete" style="background:none;border:none;color:var(--red);cursor:pointer;font-size:18px;padding:4px 8px;">🗑</button>
     </div>
     <div class="thread-messages" id="thread-msgs"><div class="loading">Loading…</div></div>
     <div class="thread-input">
-      ${website ? `<div style="font-size:12px;color:var(--text-muted);margin-bottom:6px;width:100%;">Website visitor: your reply is emailed to ${escHtml(email)} from Kevin at TileIQ; their answer comes to info@tile-iq.com.</div>` : ''}
-      <textarea id="reply-input" placeholder="${website ? 'Type your email reply…' : 'Type your reply…'}" rows="2"
+      <div id="thread-input-note" style="font-size:12px;color:var(--text-muted);margin-bottom:6px;width:100%;">${website ? `Website visitor ${escHtml(email)}` : ''}</div>
+      <textarea id="reply-input" placeholder="Type your reply…" rows="2"
         onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendReply('${convId}')}"></textarea>
-      <button class="send-btn" id="send-btn" onclick="sendReply('${convId}')">${website ? 'Email reply' : 'Send'}</button>
+      <button class="send-btn" id="send-btn" onclick="sendReply('${convId}')">Send</button>
     </div>`;
+  lastThreadIds = '';
+  liveChatStart();
   try {
-    const data = await api(`/api/admin/conversation?id=${convId}`);
+    const data = await refreshThread(convId);
+    if (!data) throw new Error('load');
     if (data.user) {
       panel.querySelector('.thread-name').textContent = data.user.name || data.user.email || 'Tiler';
       panel.querySelector('.thread-email').textContent = data.user.email || '';
       panel.querySelector('.thread-avatar').textContent = (data.user.name || data.user.email || 'T').charAt(0).toUpperCase();
     }
-    renderMessages(data.messages || []);
     const conv = conversations.find(c => c.id === convId);
     if (conv) conv.unread_admin = 0;
     renderConvList();
@@ -2530,14 +2553,100 @@ async function openThread(convId) {
   }
 }
 
-function renderMessages(messages) {
+// ── Live chat: the online switch, and the open thread and list updating by themselves ──
+async function loadKevinOnline() {
+  try { showKevinOnline(await api('/api/admin/support/status')); } catch (_) {}
+}
+const HOUR_DAYS = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']];
+let kevinHours = null;
+function showKevinOnline(s) {
+  const t = document.getElementById('kevin-online-toggle'), n = document.getElementById('kevin-online-note');
+  if (!t) return;
+  t.checked = !!s.online;
+  const time = d => new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
+  n.textContent = s.online
+    ? (s.why === 'hours' ? `On (your set hours) until ${time(s.until)}` : `On until ${time(s.until)}: turns off by itself`)
+    : (s.why === 'switched_off' ? 'Off for the rest of today\'s hours' : 'Off') + (s.next ? ` · next online ${s.next}` : ": chats say you'll reply later (app Inbox or email)");
+  if (s.hours) { kevinHours = { enabled: !!s.hours_enabled, hours: s.hours }; renderHoursEditor(); }
+}
+function toggleHoursEditor() {
+  const box = document.getElementById('kevin-hours');
+  box.hidden = !box.hidden;
+  if (!box.hidden) renderHoursEditor();
+}
+function renderHoursEditor() {
+  const box = document.getElementById('kevin-hours-days');
+  if (!box || !kevinHours) return;
+  document.getElementById('kevin-hours-on').checked = kevinHours.enabled;
+  box.innerHTML = HOUR_DAYS.map(([k, label]) => {
+    const h = kevinHours.hours[k] || { on: false, from: '09:00', to: '17:00' };
+    return `<div class="kh-row" data-day="${k}" style="display:grid;grid-template-columns:minmax(62px,1fr) minmax(0,auto) auto minmax(0,auto);align-items:center;gap:6px;margin:5px 0;font-size:14px;">
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;min-width:0;"><input type="checkbox" class="kh-on" ${h.on ? 'checked' : ''}> <span class="kh-day-long">${label}</span><span class="kh-day-short">${label.slice(0, 3)}</span></label>
+      <input type="time" class="kh-from" value="${escHtml(h.from)}" aria-label="${label} from" step="900" style="padding:3px 4px;font-size:13px;min-width:0;max-width:118px;">
+      <span style="color:var(--text-muted);font-size:12px;">to</span>
+      <input type="time" class="kh-to" value="${escHtml(h.to === '24:00' ? '23:59' : h.to)}" aria-label="${label} to" step="900" style="padding:3px 4px;font-size:13px;min-width:0;max-width:118px;">
+    </div>`;
+  }).join('');
+}
+async function saveKevinHours() {
+  const err = document.getElementById('kevin-hours-err');
+  const hours = {};
+  for (const row of document.querySelectorAll('#kevin-hours-days .kh-row')) {
+    const on = row.querySelector('.kh-on').checked, from = row.querySelector('.kh-from').value, to = row.querySelector('.kh-to').value;
+    if (on && (!from || !to || from >= to)) { err.textContent = `${HOUR_DAYS.find(d => d[0] === row.dataset.day)[1]}: the start needs to be before the end (same day).`; err.hidden = false; return; }
+    hours[row.dataset.day] = { on, from: from || '09:00', to: to || '17:00' };
+  }
+  err.hidden = true;
+  try {
+    const s = await api('/api/admin/support/status', { method: 'POST', body: JSON.stringify({ hours, hours_enabled: document.getElementById('kevin-hours-on').checked }) });
+    showKevinOnline(s);
+    showToast('Hours saved', 'success');
+  } catch (e) { err.textContent = "Couldn't save the hours. Try again."; err.hidden = false; }
+}
+async function setKevinOnline(on) {
+  try { const s = await api('/api/admin/support/status', { method: 'POST', body: JSON.stringify({ online: on }) }); showKevinOnline(s); showToast(on ? (s.why === 'hours' ? "You're online" : "You're online for 3 hours") : "You're offline", 'success'); }
+  catch (_) { showToast("Couldn't change it", 'error'); loadKevinOnline(); }
+}
+let liveTimer = null, liveTicks = 0, lastThreadIds = '';
+function liveChatStart() {
+  if (liveTimer) return;
+  liveTimer = setInterval(async () => {
+    if (!document.getElementById('page-support')?.classList.contains('active') || document.visibilityState === 'hidden') return;
+    liveTicks++;
+    if (activeConvId) await refreshThread(activeConvId, { quiet: true });
+    if (liveTicks % 3 === 0) { try { await loadConversations(); } catch (_) {} }
+  }, 5000);
+}
+function showWatching(data) {
+  const el = document.getElementById('thread-watching'), note = document.getElementById('thread-input-note');
+  const website = data?.conversation?.source === 'website';
+  if (el) el.innerHTML = !website ? '' : data.watching
+    ? '<span style="color:var(--green);font-weight:700;">● In the chat now</span>'
+    : '<span style="color:var(--text-muted);">Left the chat</span>';
+  if (note) note.textContent = !website ? '' : data.watching
+    ? "They're in the chat: your reply shows there straight away, and is only emailed if they leave without seeing it."
+    : `They've left the chat: your reply is emailed to ${data.user?.email || 'them'} from Kevin at TileIQ; their answer comes to info@tile-iq.com.`;
+}
+async function refreshThread(convId, { quiet = false } = {}) {
+  const data = await api(`/api/admin/conversation?id=${convId}`).catch(() => null);
+  if (!data || activeConvId !== convId) return null;
+  showWatching(data);
+  const ids = (data.messages || []).map(m => m.id + (m.read ? 'r' : '') + (m.emailed_at ? 'e' : '')).join(',');
+  if (!quiet || ids !== lastThreadIds) renderMessages(data.messages || [], data.conversation);
+  lastThreadIds = ids;
+  return data;
+}
+
+function renderMessages(messages, conversation) {
   const el = document.getElementById('thread-msgs');
   if (!messages.length) { el.innerHTML = '<div class="loading" style="color:#bbb">No messages yet</div>'; return; }
+  const website = conversation?.source === 'website';
+  const delivered = m => !website || m.sender !== 'admin' ? '' : m.read ? ' · seen in chat' : m.emailed_at ? ' · emailed' : ' · waiting (emailed if not seen)';
   el.innerHTML = messages.map(m => `
     <div>
       <div class="msg from-${m.sender === 'admin' ? 'admin' : 'user'}" ${m.kind === 'transcript' ? 'style="white-space:pre-wrap;"' : ''}>
         ${m.kind === 'transcript' ? `<details><summary style="cursor:pointer;font-weight:600;">📎 Their Help chat (they ticked to include it)</summary>${escHtml(m.body)}</details>` : escHtml(m.body)}
-        <div class="msg-time">${m.kind === 'handover' ? 'Talk to Kevin · ' : ''}${formatTime(m.created_at)}</div>
+        <div class="msg-time">${m.kind === 'handover' ? 'Talk to Kevin · ' : ''}${formatTime(m.created_at)}${delivered(m)}</div>
       </div>
     </div>`).join('');
   el.scrollTop = el.scrollHeight;
@@ -2552,9 +2661,8 @@ async function sendReply(convId) {
   try {
     const r = await api('/api/admin/reply', { method: 'POST', body: JSON.stringify({ conversation_id: convId, body }) });
     input.value = '';
-    const data = await api(`/api/admin/conversation?id=${convId}`);
-    renderMessages(data.messages);
-    showToast(r?.emailed ? 'Reply emailed' : 'Reply sent', 'success');
+    await refreshThread(convId);
+    showToast(r?.live ? 'Sent: shown in their chat' : r?.emailed ? 'Reply emailed' : 'Reply sent', 'success');
   } catch(e) { showToast(e.message === '502' ? "The email didn't send. Nothing was saved; try again." : 'Failed to send', 'error'); }
   finally { btn.disabled = false; }
 }
