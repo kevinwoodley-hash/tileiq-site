@@ -43,3 +43,16 @@
   .tq-chat{right:0;left:0;bottom:0;width:100%;height:min(88vh,calc(100dvh - 40px));border-radius:var(--radius,16px) var(--radius,16px) 0 0;border-bottom:0}
 }
 @media (prefers-reduced-motion:reduce){.tq-typing i{animation:none}}
+
+/* Talk to Kevin (Phase 5) */
+.tq-kevin-line { margin: 6px 0 0; font-size: 12px; color: inherit; opacity: .85; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.tq-kevin { background: none; border: 1px solid #E07A2F; color: #E07A2F; border-radius: 99px; padding: 3px 10px; font: inherit; font-weight: 700; cursor: pointer; }
+.tq-kevin-form { display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.tq-kevin-form p { margin: 0; }
+.tq-kevin-form label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; font-weight: 600; }
+.tq-kevin-form input[type="email"], .tq-kevin-form input[type="text"], .tq-kevin-form textarea { font: inherit; font-weight: 400; padding: 7px 9px; border: 1px solid #cbd5e1; border-radius: 8px; }
+.tq-kevin-form .tq-check { flex-direction: row; align-items: flex-start; gap: 6px; font-weight: 400; }
+.tq-kevin-err { color: #fca5a5; font-size: 13px; font-weight: 600; }
+.tq-kevin-btns { display: flex; gap: 8px; justify-content: flex-end; }
+.tq-kevin-btns button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
+.tq-kevin-btns button[type="submit"] { background: #E07A2F; border-color: #E07A2F; color: #fff; font-weight: 700; }

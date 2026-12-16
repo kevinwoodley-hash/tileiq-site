@@ -74,6 +74,7 @@
       '<div class="tq-chat-foot"><div class="tq-ts"></div><form class="tq-form"><label class="sr-only" for="tq-q" style="position:absolute;left:-9999px">Your question</label>' +
       '<textarea id="tq-q" rows="1" maxlength="' + MAX_LEN + '" placeholder="Ask about TileIQ or tiling…" autocomplete="off"></textarea>' +
       '<button type="submit">Send</button></form>' +
+      '<p class="tq-kevin-line"><button type="button" data-act="kevin" class="tq-kevin">Talk to Kevin</button> <span>Prefer a person? Leave a message and Kevin replies by email.</span></p>' +
       '<p class="tq-legal">Don\'t include customers\' details. Questions go to our AI provider to answer them; we don\'t keep them. <a href="/privacy.html#assistant">Privacy</a></p></div>';
     document.body.appendChild(box);
     el = { box, log: box.querySelector(".tq-chat-log"), form: box.querySelector("form"), input: box.querySelector("textarea"),
@@ -81,6 +82,7 @@
     box.querySelector('[data-act="restart"]').addEventListener("click", restart);
     box.querySelector('[data-act="min"]').addEventListener("click", () => close(false));
     box.querySelector('[data-act="close"]').addEventListener("click", () => close(true));
+    box.querySelector('[data-act="kevin"]').addEventListener("click", kevinForm);
     box.addEventListener("keydown", e => { if (e.key === "Escape") close(false); });
     el.form.addEventListener("submit", e => { e.preventDefault(); ask(el.input.value); });
     el.input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(el.input.value); } });
@@ -92,6 +94,7 @@
       if (a) track("assistant_link_clicked", { link: a.getAttribute("href").replace(/^https:\/\/(www\.)?tile-iq\.com/, "") });
       const r = e.target.closest("[data-rate]");
       if (r) rate(Number(r.dataset.i), Number(r.dataset.rate));
+      if (e.target.closest("[data-kevin-open]")) return kevinForm();
       const retry = e.target.closest("[data-retry]");
       if (retry) { retry.closest(".tq-note").remove(); send(); }
     });
@@ -100,7 +103,7 @@
   function render() {
     const parts = [];
     if (!state.messages.length) {
-      parts.push('<div class="tq-msg tq-bot"><p>Hi! I can help with TileIQ and with tiling questions: quotes, materials, pricing, CIS and more. What would you like to know?</p></div>');
+      parts.push('<div class="tq-msg tq-bot"><p>Hi! I can help with TileIQ and with tiling questions: estimates, materials, pricing, CIS and more. What would you like to know?</p></div>');
       parts.push('<div class="tq-suggest">' + suggestions().map(q => '<button type="button" data-suggest>' + esc(q) + "</button>").join("") + "</div>");
     }
     state.messages.forEach((m, i) => {
@@ -203,6 +206,46 @@
       setBusy(false);
       if (!el.box.hidden) el.input.focus();
     }
+  }
+
+  // ── Talk to Kevin: email + message (+ this chat only if ticked) into Kevin's support inbox ──
+  function kevinForm() {
+    if (el.log.querySelector(".tq-kevin-form")) { el.log.querySelector(".tq-kevin-form input").focus(); return; }
+    track("assistant_talk_to_kevin_opened");
+    const hasChat = state.messages.some(m => m.role === "assistant");
+    const n = note(
+      '<form class="tq-kevin-form" novalidate><strong>Message Kevin</strong>' +
+      '<p>Kevin built TileIQ and is a working tiler. He\'ll reply by email, usually the same day.</p>' +
+      '<label>Your email<input type="email" name="email" required maxlength="254" autocomplete="email"></label>' +
+      '<label>Your name (optional)<input type="text" name="name" maxlength="80" autocomplete="name"></label>' +
+      '<label>Message<textarea name="message" rows="3" maxlength="2000" required></textarea></label>' +
+      (hasChat ? '<label class="tq-check"><input type="checkbox" name="include"> Include this chat so Kevin can see what you asked</label>' : '') +
+      '<p class="tq-kevin-err" role="alert" hidden></p>' +
+      '<div class="tq-kevin-btns"><button type="button" data-kevin-cancel>Cancel</button><button type="submit">Send to Kevin</button></div></form>');
+    const f = n.querySelector("form"), err = n.querySelector(".tq-kevin-err");
+    const fail = t => { err.textContent = t; err.hidden = false; setFormBusy(false); };
+    const setFormBusy = on => { f.querySelector('button[type="submit"]').disabled = on; f.querySelector('button[type="submit"]').textContent = on ? "Sending…" : "Send to Kevin"; };
+    n.querySelector("[data-kevin-cancel]").addEventListener("click", () => n.remove());
+    f.addEventListener("submit", async e => {
+      e.preventDefault();
+      const email = f.email.value.trim(), message = f.message.value.trim(), include = !!(f.include && f.include.checked);
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail("Please give an email address so Kevin can reply.");
+      if (!message) return fail("Please type a message for Kevin.");
+      err.hidden = true; setFormBusy(true);
+      try {
+        const send1 = async () => fetch(API + "handover", { method: "POST",
+          headers: { "Content-Type": "application/json", "X-Assistant-Visitor": await visitorToken() },
+          body: JSON.stringify({ email, name: f.name.value.trim(), message, page: location.pathname, includeTranscript: include, transcript: include ? state.messages : undefined }) });
+        let r = await send1(), d = await r.json().catch(() => ({}));
+        if (r.status === 401 && d.needSession) { state.token = null; save(); r = await send1(); d = await r.json().catch(() => ({})); }
+        if (!r.ok) return fail(d.error || "Sorry, that didn't send. Please email info@tile-iq.com.");
+        track("assistant_talk_to_kevin_sent", { with_chat: include });
+        n.innerHTML = "<strong>Sent ✓</strong><p>Thanks. Kevin will reply to " + esc(email) + " by email.</p>";
+      } catch (x) {
+        fail(x && x.friendly ? x.friendly : "Couldn't send. Check your connection and try again, or email info@tile-iq.com.");
+      }
+    });
+    setTimeout(() => f.email.focus(), 30);
   }
 
   function rate(i, rating) {
