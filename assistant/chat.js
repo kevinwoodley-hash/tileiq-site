@@ -7,11 +7,13 @@
 (() => {
   if (window.tileiqAssistant) return;
   const API = "https://damp-bread-e0f9.kevin-woodley.workers.dev/api/assistant/";
+  const SUPPORT_STATUS = "https://damp-bread-e0f9.kevin-woodley.workers.dev/api/support/status";
   const STORE = "tq-assistant-chat";
   const MAX_LEN = 1500;
   const OK_HOST = /^https:\/\/(tile-iq\.com|www\.tile-iq\.com|www\.gov\.uk|gov\.uk|apps\.apple\.com|play\.google\.com)(\/|$)/i;
 
-  let state = { messages: [], token: null, exp: 0, rated: {} };
+  // kevin: a live chat with Kevin after "Talk to Kevin" ({ t: thread token, email, msgs, at })
+  let state = { messages: [], token: null, exp: 0, rated: {}, kevin: null };
   try { const s = JSON.parse(sessionStorage.getItem(STORE) || "null"); if (s && Array.isArray(s.messages)) state = { ...state, ...s }; } catch (e) {}
   const save = () => { try { sessionStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {} };
 
@@ -74,7 +76,7 @@
       '<div class="tq-chat-foot"><div class="tq-ts"></div><form class="tq-form"><label class="sr-only" for="tq-q" style="position:absolute;left:-9999px">Your question</label>' +
       '<textarea id="tq-q" rows="1" maxlength="' + MAX_LEN + '" placeholder="Ask about TileIQ or tiling…" autocomplete="off"></textarea>' +
       '<button type="submit">Send</button></form>' +
-      '<p class="tq-kevin-line"><button type="button" data-act="kevin" class="tq-kevin">Talk to Kevin</button> <span>Prefer a person? Leave a message and Kevin replies by email.</span></p>' +
+      '<p class="tq-kevin-line"><button type="button" data-act="kevin" class="tq-kevin">Talk to Kevin</button> <span>Prefer a person? Leave a message and Kevin replies here or by email.</span></p>' +
       '<p class="tq-legal">Don\'t include customers\' details. Questions go to our AI provider to answer them; we don\'t keep them. <a href="/privacy.html#assistant">Privacy</a></p></div>';
     document.body.appendChild(box);
     el = { box, log: box.querySelector(".tq-chat-log"), form: box.querySelector("form"), input: box.querySelector("textarea"),
@@ -117,7 +119,86 @@
       }
     });
     el.log.innerHTML = parts.join("");
+    if (state.kevin) renderKevin();
     el.log.scrollTop = el.log.scrollHeight;
+  }
+
+  // ── Live chat with Kevin ───────────────────────────────────────────────────
+  // After "Talk to Kevin", this chat checks for his replies every few seconds while the page is
+  // open. If they've gone by the time he replies, the worker emails it instead (support/live.js).
+  let kevinTimer = null, kevinOnline = false;
+  const KEVIN_EVERY_MS = 4000, KEVIN_STOP_MS = 30 * 60 * 1000;
+  function renderKevin() {
+    const k = state.kevin;
+    let box = el.log.querySelector("#tq-kevin-thread");
+    const fresh = !box;
+    if (fresh) {
+      box = document.createElement("div");
+      box.id = "tq-kevin-thread";
+      box.className = "tq-note tq-kevin-thread";
+      box.innerHTML = '<strong>Chat with Kevin</strong><p class="tq-kevin-status"></p><div class="tq-kevin-msgs" aria-live="polite"></div>' +
+        (k.ended ? "" : '<form class="tq-kevin-reply"><label class="tq-sr" for="tq-kevin-input">Message Kevin</label><textarea id="tq-kevin-input" rows="2" maxlength="2000" placeholder="Reply to Kevin…"></textarea><button type="submit">Send</button></form>');
+      el.log.appendChild(box);
+      const f = box.querySelector("form");
+      if (f) f.addEventListener("submit", e => { e.preventDefault(); kevinSend(f); });
+    }
+    box.querySelector(".tq-kevin-status").textContent = k.ended
+      ? "This chat has ended. Kevin's replies go to " + k.email + "."
+      : kevinOnline ? "🟢 Kevin is online. His reply will show here; if you leave, it's emailed to " + k.email + "."
+      : "Kevin will reply as soon as he can. If you're still here it shows below; if not, it's emailed to " + k.email + ".";
+    box.querySelector(".tq-kevin-msgs").innerHTML = (k.msgs || []).map(m =>
+      '<div class="tq-km tq-km-' + (m.from === "kevin" ? "kevin" : "you") + '"><b>' + (m.from === "kevin" ? "Kevin" : "You") + "</b> " + esc(m.body).replace(/\n/g, "<br>") + "</div>").join("");
+    return box;
+  }
+  async function kevinPoll() {
+    kevinTimer = null;
+    const k = state.kevin;
+    if (!k || k.ended || Date.now() - (k.at || 0) > KEVIN_STOP_MS) return;
+    if (document.visibilityState !== "hidden") {
+      try {
+        const r = await fetch(API + "handover/thread?t=" + encodeURIComponent(k.t));
+        const d = await r.json().catch(() => ({}));
+        if (r.status === 401 || r.status === 404) { k.ended = true; save(); if (el.box && !el.box.hidden) { el.log.querySelector("#tq-kevin-thread")?.remove(); renderKevin(); } return; }
+        if (r.ok && Array.isArray(d.messages)) {
+          const before = (k.msgs || []).filter(m => m.from === "kevin").length;
+          k.msgs = d.messages; kevinOnline = !!d.online; save();
+          const after = k.msgs.filter(m => m.from === "kevin").length;
+          if (after > before) {
+            k.at = Date.now(); save();
+            track("assistant_kevin_reply_seen");
+            if (el.box.hidden && launcher) launcher.classList.add("tq-has-reply");
+          }
+          if (!el.box.hidden) { renderKevin(); if (after > before) el.log.scrollTop = el.log.scrollHeight; }
+        }
+      } catch (e) {}
+    }
+    kevinTimer = setTimeout(kevinPoll, KEVIN_EVERY_MS);
+  }
+  function kevinStart() { if (!kevinTimer) kevinTimer = setTimeout(kevinPoll, 50); }
+  async function kevinSend(f) {
+    const input = f.querySelector("textarea"), btn = f.querySelector("button");
+    const message = input.value.trim();
+    if (!message || !state.kevin) return;
+    btn.disabled = true;
+    try {
+      const r = await fetch(API + "handover/send", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ t: state.kevin.t, message }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { note(esc(d.error || "Sorry, that didn't send. Please try again."), true); if (d.ended) { state.kevin.ended = true; save(); render(); } return; }
+      input.value = "";
+      state.kevin.msgs = (state.kevin.msgs || []).concat({ from: "you", body: message });
+      state.kevin.at = Date.now(); save();
+      renderKevin(); el.log.scrollTop = el.log.scrollHeight;
+      kevinStart();
+    } catch (e) {
+      note("Couldn't send. Check your connection and try again.", true);
+    } finally { btn.disabled = false; }
+  }
+  async function kevinStatus() {
+    try { kevinOnline = !!(await (await fetch(SUPPORT_STATUS)).json()).online; } catch (e) { kevinOnline = false; }
+    const line = el.box && el.box.querySelector(".tq-kevin-line span");
+    if (line) line.textContent = kevinOnline ? "🟢 Kevin is online now: chat with him here." : "Prefer a person? Leave a message and Kevin replies here or by email.";
+    if (state.kevin && el.box && !el.box.hidden) renderKevin();
   }
 
   function note(html, error) {
@@ -210,12 +291,13 @@
 
   // ── Talk to Kevin: email + message (+ this chat only if ticked) into Kevin's support inbox ──
   function kevinForm() {
+    if (state.kevin && !state.kevin.ended) { const t = el.log.querySelector("#tq-kevin-input") || renderKevin().querySelector("textarea"); el.log.scrollTop = el.log.scrollHeight; t && t.focus(); return; }
     if (el.log.querySelector(".tq-kevin-form")) { el.log.querySelector(".tq-kevin-form input").focus(); return; }
     track("assistant_talk_to_kevin_opened");
     const hasChat = state.messages.some(m => m.role === "assistant");
     const n = note(
       '<form class="tq-kevin-form" novalidate><strong>Message Kevin</strong>' +
-      '<p>Kevin built TileIQ and is a working tiler. He\'ll reply by email, usually the same day.</p>' +
+      '<p>Kevin built TileIQ and is a working tiler. ' + (kevinOnline ? 'He\'s online now, so stay here for his reply; if you leave, it\'s emailed to you.' : 'His reply shows here if you\'re still around, or comes by email, usually the same day.') + '</p>' +
       '<label>Your email<input type="email" name="email" required maxlength="254" autocomplete="email"></label>' +
       '<label>Your name (optional)<input type="text" name="name" maxlength="80" autocomplete="name"></label>' +
       '<label>Message<textarea name="message" rows="3" maxlength="2000" required></textarea></label>' +
@@ -240,7 +322,12 @@
         if (r.status === 401 && d.needSession) { state.token = null; save(); r = await send1(); d = await r.json().catch(() => ({})); }
         if (!r.ok) return fail(d.error || "Sorry, that didn't send. Please email info@tile-iq.com.");
         track("assistant_talk_to_kevin_sent", { with_chat: include });
-        n.innerHTML = "<strong>Sent ✓</strong><p>Thanks. Kevin will reply to " + esc(email) + " by email.</p>";
+        n.remove();
+        if (d.thread) {
+          state.kevin = { t: d.thread, email, msgs: [{ from: "you", body: message }], at: Date.now() }; save();
+          renderKevin(); el.log.scrollTop = el.log.scrollHeight;
+          kevinStart();
+        } else note("<strong>Sent ✓</strong><p>Thanks. Kevin will reply to " + esc(email) + " by email.</p>");
       } catch (x) {
         fail(x && x.friendly ? x.friendly : "Couldn't send. Check your connection and try again, or email info@tile-iq.com.");
       }
@@ -264,13 +351,17 @@
   function open() {
     el.box.hidden = false;
     launcher && launcher.setAttribute("aria-expanded", "true");
+    launcher && launcher.classList.remove("tq-has-reply");
     render();
+    kevinStatus();
+    if (state.kevin && !state.kevin.ended) { state.kevin.at = Math.max(state.kevin.at || 0, Date.now() - 60e3); kevinStart(); }
     setTimeout(() => el.input.focus(), 30);
     track("assistant_opened", { returning: state.messages.length > 0 });
   }
   function close(end) {
     el.box.hidden = true;
-    if (end) { state.messages = []; state.rated = {}; save(); }
+    // Ending the chat also ends a chat with Kevin here: any reply he sends now is emailed instead
+    if (end) { state.messages = []; state.rated = {}; state.kevin = null; save(); if (kevinTimer) clearTimeout(kevinTimer); kevinTimer = null; }
     if (launcher) { launcher.setAttribute("aria-expanded", "false"); launcher.focus(); }
     track(end ? "assistant_closed" : "assistant_minimised");
   }

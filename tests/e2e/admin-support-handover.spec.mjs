@@ -16,14 +16,20 @@ const THREAD = { conversation: { id: "c-web", source: "website" }, user: CONVS[0
   { id: "m2", sender: "user", kind: "handover", body: "Does it do CIS?", created_at: new Date().toISOString() } ] };
 
 test.beforeEach(async ({ page }) => {
+  watching = false; online = false; statusPosts = [];
   await page.addInitScript(() => sessionStorage.setItem("tileiq_admin_session", "test-session"));
 });
+let watching = false, online = false, statusPosts = [];
 async function open(page, { reply = { ok: true, emailed: true }, replyStatus = 200 } = {}) {
   const posts = [];
   await page.route(url => url.href.startsWith(WORKER), route => {
     const req = route.request(), u = new URL(req.url());
     if (u.pathname === "/api/admin/conversations") return route.fulfill({ json: CONVS });
-    if (u.pathname === "/api/admin/conversation") return route.fulfill({ json: THREAD });
+    if (u.pathname === "/api/admin/conversation") return route.fulfill({ json: { ...THREAD, watching } });
+    if (u.pathname === "/api/admin/support/status") {
+      if (req.method() === "POST") { const b = req.postDataJSON(); online = b.online; statusPosts.push(b); }
+      return route.fulfill({ json: online ? { online: true, until: new Date(Date.now() + 3 * 3600e3).toISOString() } : { online: false, until: null } });
+    }
     if (u.pathname === "/api/admin/reply") { posts.push(req.postDataJSON()); return route.fulfill({ status: replyStatus, json: reply }); }
     if (u.pathname === "/api/admin/assistant") return route.fulfill({ json: { config: { enabled: true }, spend: [], feedback: [], kb: "x", keys: {},
       counted_by_surface: true, surfaces: { app: { answered: 7, failed: 1, up: 2, down: 1 }, website: { answered: 3, failed: 0, up: 1, down: 0 } } } });
@@ -49,8 +55,9 @@ test("website and Talk to Kevin conversations are marked; a visitor's name stays
   expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
   await expect(page.locator("#thread-msgs details summary")).toContainText("Their Help chat");
   await expect(page.locator("#thread-msgs")).toContainText("Talk to Kevin ·");
-  await expect(page.locator("#send-btn")).toHaveText("Email reply");
-  await expect(page.locator(".thread-input")).toContainText("emailed to sam@example.com");
+  await expect(page.locator("#send-btn")).toHaveText("Send");
+  await expect(page.locator("#thread-input-note")).toContainText("emailed to sam@example.com");
+  await expect(page.locator("#thread-watching")).toContainText("Left the chat");
 });
 
 test("a website reply says it was emailed; a failed email says nothing was saved", async ({ page }) => {
@@ -81,4 +88,42 @@ test("Assistant shows app Help and the website chat separately", async ({ page }
   await expect(box).toContainText("1 errors");
   await expect(box).toContainText("Website chat");
   await expect(box).toContainText("👍 1 · 👎 0");
+});
+
+test("the online switch turns live chat on and off", async ({ page }) => {
+  await open(page);
+  await nav(page, "#nav-support");
+  const toggle = page.locator("#kevin-online-toggle");
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  await expect(page.locator("#kevin-online-note")).toContainText("On until");
+  expect(statusPosts).toEqual([{ online: true }]);
+  await toggle.uncheck();
+  await expect(page.locator("#kevin-online-note")).toContainText("Off");
+  expect(statusPosts[1]).toEqual({ online: false });
+});
+
+test("a visitor in the chat now is shown, and the reply goes to their chat", async ({ page }) => {
+  watching = true;
+  const posts = await open(page, { reply: { ok: true, live: true } });
+  await nav(page, "#nav-support");
+  await page.locator('.conv-item[data-conv="c-web"]').click();
+  await expect(page.locator("#thread-watching")).toContainText("In the chat now");
+  await expect(page.locator("#thread-input-note")).toContainText("shows there straight away");
+  await page.fill("#reply-input", "Hi Sam");
+  await page.click("#send-btn");
+  await expect(page.locator("body")).toContainText("shown in their chat");
+  expect(posts).toHaveLength(1);
+});
+
+test("the open thread updates by itself when a new message comes in", async ({ page }) => {
+  await page.clock.install();
+  await open(page);
+  await nav(page, "#nav-support");
+  await page.locator('.conv-item[data-conv="c-web"]').click();
+  await expect(page.locator("#thread-msgs")).toContainText("Does it do CIS?");
+  THREAD.messages.push({ id: "m3", sender: "user", kind: "message", body: "Are you there?", created_at: new Date().toISOString() });
+  await page.clock.runFor(6000);
+  await expect(page.locator("#thread-msgs")).toContainText("Are you there?");
+  THREAD.messages.pop();
 });

@@ -525,7 +525,14 @@ body {
     <div class="page active" id="page-support">
       <div class="page-header">
         <h1>Support</h1>
-        <p>Conversations from tilers via the in-app inbox</p>
+        <p>Chats with tilers in the app and visitors on the website</p>
+        <div id="kevin-online" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;">
+          <label style="display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer;">
+            <input type="checkbox" id="kevin-online-toggle" onchange="setKevinOnline(this.checked)" style="width:18px;height:18px;">
+            I'm online for live chat
+          </label>
+          <span id="kevin-online-note" style="font-size:12px;color:var(--text-muted);">Off: chats say you'll reply later (app Inbox or email)</span>
+        </div>
       </div>
       <div class="support-layout">
         <div class="conv-list">
@@ -1184,6 +1191,8 @@ if (ADMIN_SESSION) {
 // ── Init ───────────────────────────────────────────────────────
 function init() {
   loadConversations();
+  loadKevinOnline();
+  liveChatStart();
   loadUsers();
   const hash = location.hash;
   if (hash.startsWith('#conversation-')) {
@@ -2504,24 +2513,27 @@ async function openThread(convId) {
       <div style="flex:1;">
         <div class="thread-name">${escHtml(name || 'Tiler')}</div>
         <div class="thread-email">${escHtml(email || '')}</div>
+        <div id="thread-watching" style="font-size:12px;"></div>
       </div>
       <button onclick="deleteThread('${convId}')" title="Delete" style="background:none;border:none;color:var(--red);cursor:pointer;font-size:18px;padding:4px 8px;">🗑</button>
     </div>
     <div class="thread-messages" id="thread-msgs"><div class="loading">Loading…</div></div>
     <div class="thread-input">
-      ${website ? `<div style="font-size:12px;color:var(--text-muted);margin-bottom:6px;width:100%;">Website visitor: your reply is emailed to ${escHtml(email)} from Kevin at TileIQ; their answer comes to info@tile-iq.com.</div>` : ''}
-      <textarea id="reply-input" placeholder="${website ? 'Type your email reply…' : 'Type your reply…'}" rows="2"
+      <div id="thread-input-note" style="font-size:12px;color:var(--text-muted);margin-bottom:6px;width:100%;">${website ? `Website visitor ${escHtml(email)}` : ''}</div>
+      <textarea id="reply-input" placeholder="Type your reply…" rows="2"
         onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendReply('${convId}')}"></textarea>
-      <button class="send-btn" id="send-btn" onclick="sendReply('${convId}')">${website ? 'Email reply' : 'Send'}</button>
+      <button class="send-btn" id="send-btn" onclick="sendReply('${convId}')">Send</button>
     </div>`;
+  lastThreadIds = '';
+  liveChatStart();
   try {
-    const data = await api(`/api/admin/conversation?id=${convId}`);
+    const data = await refreshThread(convId);
+    if (!data) throw new Error('load');
     if (data.user) {
       panel.querySelector('.thread-name').textContent = data.user.name || data.user.email || 'Tiler';
       panel.querySelector('.thread-email').textContent = data.user.email || '';
       panel.querySelector('.thread-avatar').textContent = (data.user.name || data.user.email || 'T').charAt(0).toUpperCase();
     }
-    renderMessages(data.messages || []);
     const conv = conversations.find(c => c.id === convId);
     if (conv) conv.unread_admin = 0;
     renderConvList();
@@ -2530,14 +2542,62 @@ async function openThread(convId) {
   }
 }
 
-function renderMessages(messages) {
+// ── Live chat: the online switch, and the open thread and list updating by themselves ──
+async function loadKevinOnline() {
+  try { showKevinOnline(await api('/api/admin/support/status')); } catch (_) {}
+}
+function showKevinOnline(s) {
+  const t = document.getElementById('kevin-online-toggle'), n = document.getElementById('kevin-online-note');
+  if (!t) return;
+  t.checked = !!s.online;
+  n.textContent = s.online
+    ? `On until ${new Date(s.until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}: chats say you're online (turns off by itself)`
+    : "Off: chats say you'll reply later (app Inbox or email)";
+}
+async function setKevinOnline(on) {
+  try { showKevinOnline(await api('/api/admin/support/status', { method: 'POST', body: JSON.stringify({ online: on }) })); showToast(on ? "You're online for 3 hours" : "You're offline", 'success'); }
+  catch (_) { showToast("Couldn't change it", 'error'); loadKevinOnline(); }
+}
+let liveTimer = null, liveTicks = 0, lastThreadIds = '';
+function liveChatStart() {
+  if (liveTimer) return;
+  liveTimer = setInterval(async () => {
+    if (!document.getElementById('page-support')?.classList.contains('active') || document.visibilityState === 'hidden') return;
+    liveTicks++;
+    if (activeConvId) await refreshThread(activeConvId, { quiet: true });
+    if (liveTicks % 3 === 0) { try { await loadConversations(); } catch (_) {} }
+  }, 5000);
+}
+function showWatching(data) {
+  const el = document.getElementById('thread-watching'), note = document.getElementById('thread-input-note');
+  const website = data?.conversation?.source === 'website';
+  if (el) el.innerHTML = !website ? '' : data.watching
+    ? '<span style="color:var(--green);font-weight:700;">● In the chat now</span>'
+    : '<span style="color:var(--text-muted);">Left the chat</span>';
+  if (note) note.textContent = !website ? '' : data.watching
+    ? "They're in the chat: your reply shows there straight away, and is only emailed if they leave without seeing it."
+    : `They've left the chat: your reply is emailed to ${data.user?.email || 'them'} from Kevin at TileIQ; their answer comes to info@tile-iq.com.`;
+}
+async function refreshThread(convId, { quiet = false } = {}) {
+  const data = await api(`/api/admin/conversation?id=${convId}`).catch(() => null);
+  if (!data || activeConvId !== convId) return null;
+  showWatching(data);
+  const ids = (data.messages || []).map(m => m.id + (m.read ? 'r' : '') + (m.emailed_at ? 'e' : '')).join(',');
+  if (!quiet || ids !== lastThreadIds) renderMessages(data.messages || [], data.conversation);
+  lastThreadIds = ids;
+  return data;
+}
+
+function renderMessages(messages, conversation) {
   const el = document.getElementById('thread-msgs');
   if (!messages.length) { el.innerHTML = '<div class="loading" style="color:#bbb">No messages yet</div>'; return; }
+  const website = conversation?.source === 'website';
+  const delivered = m => !website || m.sender !== 'admin' ? '' : m.read ? ' · seen in chat' : m.emailed_at ? ' · emailed' : ' · waiting (emailed if not seen)';
   el.innerHTML = messages.map(m => `
     <div>
       <div class="msg from-${m.sender === 'admin' ? 'admin' : 'user'}" ${m.kind === 'transcript' ? 'style="white-space:pre-wrap;"' : ''}>
         ${m.kind === 'transcript' ? `<details><summary style="cursor:pointer;font-weight:600;">📎 Their Help chat (they ticked to include it)</summary>${escHtml(m.body)}</details>` : escHtml(m.body)}
-        <div class="msg-time">${m.kind === 'handover' ? 'Talk to Kevin · ' : ''}${formatTime(m.created_at)}</div>
+        <div class="msg-time">${m.kind === 'handover' ? 'Talk to Kevin · ' : ''}${formatTime(m.created_at)}${delivered(m)}</div>
       </div>
     </div>`).join('');
   el.scrollTop = el.scrollHeight;
@@ -2552,9 +2612,8 @@ async function sendReply(convId) {
   try {
     const r = await api('/api/admin/reply', { method: 'POST', body: JSON.stringify({ conversation_id: convId, body }) });
     input.value = '';
-    const data = await api(`/api/admin/conversation?id=${convId}`);
-    renderMessages(data.messages);
-    showToast(r?.emailed ? 'Reply emailed' : 'Reply sent', 'success');
+    await refreshThread(convId);
+    showToast(r?.live ? 'Sent: shown in their chat' : r?.emailed ? 'Reply emailed' : 'Reply sent', 'success');
   } catch(e) { showToast(e.message === '502' ? "The email didn't send. Nothing was saved; try again." : 'Failed to send', 'error'); }
   finally { btn.disabled = false; }
 }
