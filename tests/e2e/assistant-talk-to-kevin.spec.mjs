@@ -4,9 +4,9 @@ import { test, expect } from "./fixtures.mjs";
 // support inbox, sent with the chat's Turnstile session; the chat itself goes only when ticked.
 // The worker and Turnstile are faked.
 const WORKER = /damp-bread-e0f9\.kevin-woodley\.workers\.dev\/api\/assistant\//;
-async function fake(page, { handover = () => ({ json: { ok: true } }), online = false, thread = null } = {}) {
+async function fake(page, { handover = () => ({ json: { ok: true } }), online = false, thread = null, next = null } = {}) {
   const calls = { session: 0, handover: [], sends: [], polls: 0 };
-  await page.route(/damp-bread-e0f9\.kevin-woodley\.workers\.dev\/api\/support\/status/, r => r.fulfill({ json: { online } }));
+  await page.route(/damp-bread-e0f9\.kevin-woodley\.workers\.dev\/api\/support\/status/, r => r.fulfill({ json: next ? { online, next } : { online } }));
   await page.route(WORKER, async route => {
     const url = route.request().url();
     if (url.endsWith("/status")) return route.fulfill({ json: { enabled: true, kb: "test", siteKey: "0x-test" } });
@@ -147,4 +147,12 @@ test("live: an ended chat says replies go by email and stops checking", async ({
   const n = calls.polls;
   await page.waitForTimeout(5000);
   expect(calls.polls).toBe(n);
+});
+
+test("outside Kevin's hours the chat says when he's next online", async ({ page }) => {
+  await fake(page, { next: "tomorrow at 6pm" });
+  await openChat(page);
+  await expect(page.locator(".tq-kevin-line span")).toHaveText("Kevin is next online tomorrow at 6pm. Leave a message any time.");
+  await page.locator('[data-act="kevin"]').click();
+  await expect(page.locator(".tq-kevin-form")).toContainText("He's next online tomorrow at 6pm.");
 });

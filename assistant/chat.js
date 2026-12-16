@@ -126,7 +126,7 @@
   // ── Live chat with Kevin ───────────────────────────────────────────────────
   // After "Talk to Kevin", this chat checks for his replies every few seconds while the page is
   // open. If they've gone by the time he replies, the worker emails it instead (support/live.js).
-  let kevinTimer = null, kevinOnline = false;
+  let kevinTimer = null, kevinOnline = false, kevinNext = null;
   const KEVIN_EVERY_MS = 4000, KEVIN_STOP_MS = 30 * 60 * 1000;
   function renderKevin() {
     const k = state.kevin;
@@ -145,7 +145,7 @@
     box.querySelector(".tq-kevin-status").textContent = k.ended
       ? "This chat has ended. Kevin's replies go to " + k.email + "."
       : kevinOnline ? "🟢 Kevin is online. His reply will show here; if you leave, it's emailed to " + k.email + "."
-      : "Kevin will reply as soon as he can. If you're still here it shows below; if not, it's emailed to " + k.email + ".";
+      : (kevinNext ? "Kevin is next online " + kevinNext + ". " : "Kevin will reply as soon as he can. ") + "If you're still here his reply shows below; if not, it's emailed to " + k.email + ".";
     box.querySelector(".tq-kevin-msgs").innerHTML = (k.msgs || []).map(m =>
       '<div class="tq-km tq-km-' + (m.from === "kevin" ? "kevin" : "you") + '"><b>' + (m.from === "kevin" ? "Kevin" : "You") + "</b> " + esc(m.body).replace(/\n/g, "<br>") + "</div>").join("");
     return box;
@@ -161,7 +161,7 @@
         if (r.status === 401 || r.status === 404) { k.ended = true; save(); if (el.box && !el.box.hidden) { el.log.querySelector("#tq-kevin-thread")?.remove(); renderKevin(); } return; }
         if (r.ok && Array.isArray(d.messages)) {
           const before = (k.msgs || []).filter(m => m.from === "kevin").length;
-          k.msgs = d.messages; kevinOnline = !!d.online; save();
+          k.msgs = d.messages; kevinOnline = !!d.online; if (kevinOnline) kevinNext = null; save();
           const after = k.msgs.filter(m => m.from === "kevin").length;
           if (after > before) {
             k.at = Date.now(); save();
@@ -195,9 +195,11 @@
     } finally { btn.disabled = false; }
   }
   async function kevinStatus() {
-    try { kevinOnline = !!(await (await fetch(SUPPORT_STATUS)).json()).online; } catch (e) { kevinOnline = false; }
+    try { const d = await (await fetch(SUPPORT_STATUS)).json(); kevinOnline = !!d.online; kevinNext = typeof d.next === "string" ? d.next : null; }
+    catch (e) { kevinOnline = false; kevinNext = null; }
     const line = el.box && el.box.querySelector(".tq-kevin-line span");
-    if (line) line.textContent = kevinOnline ? "🟢 Kevin is online now: chat with him here." : "Prefer a person? Leave a message and Kevin replies here or by email.";
+    if (line) line.textContent = kevinOnline ? "🟢 Kevin is online now: chat with him here."
+      : kevinNext ? "Kevin is next online " + kevinNext + ". Leave a message any time." : "Prefer a person? Leave a message and Kevin replies here or by email.";
     if (state.kevin && el.box && !el.box.hidden) renderKevin();
   }
 
@@ -297,7 +299,7 @@
     const hasChat = state.messages.some(m => m.role === "assistant");
     const n = note(
       '<form class="tq-kevin-form" novalidate><strong>Message Kevin</strong>' +
-      '<p>Kevin built TileIQ and is a working tiler. ' + (kevinOnline ? 'He\'s online now, so stay here for his reply; if you leave, it\'s emailed to you.' : 'His reply shows here if you\'re still around, or comes by email, usually the same day.') + '</p>' +
+      '<p>Kevin built TileIQ and is a working tiler. ' + (kevinOnline ? 'He\'s online now, so stay here for his reply; if you leave, it\'s emailed to you.' : (kevinNext ? 'He\'s next online ' + esc(kevinNext) + '. ' : '') + 'His reply shows here if you\'re still around, or comes by email, usually the same day.') + '</p>' +
       '<label>Your email<input type="email" name="email" required maxlength="254" autocomplete="email"></label>' +
       '<label>Your name (optional)<input type="text" name="name" maxlength="80" autocomplete="name"></label>' +
       '<label>Message<textarea name="message" rows="3" maxlength="2000" required></textarea></label>' +

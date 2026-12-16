@@ -532,6 +532,17 @@ body {
             I'm online for live chat
           </label>
           <span id="kevin-online-note" style="font-size:12px;color:var(--text-muted);">Off: chats say you'll reply later (app Inbox or email)</span>
+          <button type="button" class="refresh-btn" id="kevin-hours-btn" onclick="toggleHoursEditor()" style="width:auto;padding:4px 10px;font-size:12px;">Set hours…</button>
+        </div>
+        <style>.kh-day-short{display:none}@media (max-width:520px){.kh-day-long{display:none}.kh-day-short{display:inline}}</style>
+        <div id="kevin-hours" hidden style="margin-top:10px;background:var(--surface,#fff);border:1px solid var(--border,#e2e8f0);border-radius:10px;padding:12px;max-width:440px;">
+          <label style="display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer;margin-bottom:8px;">
+            <input type="checkbox" id="kevin-hours-on" style="width:18px;height:18px;"> Show me as online during these hours (UK time)
+          </label>
+          <div id="kevin-hours-days"></div>
+          <div style="font-size:12px;color:var(--text-muted);margin:8px 0;">Outside them, chats say when you're next online. Ticking "I'm online" still works any time; unticking it during your hours turns you off until they end today.</div>
+          <div id="kevin-hours-err" style="color:var(--red);font-size:12px;margin-bottom:6px;" hidden></div>
+          <button type="button" class="send-btn" id="kevin-hours-save" onclick="saveKevinHours()" style="width:auto;padding:8px 16px;">Save hours</button>
         </div>
       </div>
       <div class="support-layout">
@@ -2546,16 +2557,54 @@ async function openThread(convId) {
 async function loadKevinOnline() {
   try { showKevinOnline(await api('/api/admin/support/status')); } catch (_) {}
 }
+const HOUR_DAYS = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']];
+let kevinHours = null;
 function showKevinOnline(s) {
   const t = document.getElementById('kevin-online-toggle'), n = document.getElementById('kevin-online-note');
   if (!t) return;
   t.checked = !!s.online;
+  const time = d => new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
   n.textContent = s.online
-    ? `On until ${new Date(s.until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}: chats say you're online (turns off by itself)`
-    : "Off: chats say you'll reply later (app Inbox or email)";
+    ? (s.why === 'hours' ? `On (your set hours) until ${time(s.until)}` : `On until ${time(s.until)}: turns off by itself`)
+    : (s.why === 'switched_off' ? 'Off for the rest of today\'s hours' : 'Off') + (s.next ? ` · next online ${s.next}` : ": chats say you'll reply later (app Inbox or email)");
+  if (s.hours) { kevinHours = { enabled: !!s.hours_enabled, hours: s.hours }; renderHoursEditor(); }
+}
+function toggleHoursEditor() {
+  const box = document.getElementById('kevin-hours');
+  box.hidden = !box.hidden;
+  if (!box.hidden) renderHoursEditor();
+}
+function renderHoursEditor() {
+  const box = document.getElementById('kevin-hours-days');
+  if (!box || !kevinHours) return;
+  document.getElementById('kevin-hours-on').checked = kevinHours.enabled;
+  box.innerHTML = HOUR_DAYS.map(([k, label]) => {
+    const h = kevinHours.hours[k] || { on: false, from: '09:00', to: '17:00' };
+    return `<div class="kh-row" data-day="${k}" style="display:grid;grid-template-columns:minmax(62px,1fr) minmax(0,auto) auto minmax(0,auto);align-items:center;gap:6px;margin:5px 0;font-size:14px;">
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;min-width:0;"><input type="checkbox" class="kh-on" ${h.on ? 'checked' : ''}> <span class="kh-day-long">${label}</span><span class="kh-day-short">${label.slice(0, 3)}</span></label>
+      <input type="time" class="kh-from" value="${escHtml(h.from)}" aria-label="${label} from" step="900" style="padding:3px 4px;font-size:13px;min-width:0;max-width:118px;">
+      <span style="color:var(--text-muted);font-size:12px;">to</span>
+      <input type="time" class="kh-to" value="${escHtml(h.to === '24:00' ? '23:59' : h.to)}" aria-label="${label} to" step="900" style="padding:3px 4px;font-size:13px;min-width:0;max-width:118px;">
+    </div>`;
+  }).join('');
+}
+async function saveKevinHours() {
+  const err = document.getElementById('kevin-hours-err');
+  const hours = {};
+  for (const row of document.querySelectorAll('#kevin-hours-days .kh-row')) {
+    const on = row.querySelector('.kh-on').checked, from = row.querySelector('.kh-from').value, to = row.querySelector('.kh-to').value;
+    if (on && (!from || !to || from >= to)) { err.textContent = `${HOUR_DAYS.find(d => d[0] === row.dataset.day)[1]}: the start needs to be before the end (same day).`; err.hidden = false; return; }
+    hours[row.dataset.day] = { on, from: from || '09:00', to: to || '17:00' };
+  }
+  err.hidden = true;
+  try {
+    const s = await api('/api/admin/support/status', { method: 'POST', body: JSON.stringify({ hours, hours_enabled: document.getElementById('kevin-hours-on').checked }) });
+    showKevinOnline(s);
+    showToast('Hours saved', 'success');
+  } catch (e) { err.textContent = "Couldn't save the hours. Try again."; err.hidden = false; }
 }
 async function setKevinOnline(on) {
-  try { showKevinOnline(await api('/api/admin/support/status', { method: 'POST', body: JSON.stringify({ online: on }) })); showToast(on ? "You're online for 3 hours" : "You're offline", 'success'); }
+  try { const s = await api('/api/admin/support/status', { method: 'POST', body: JSON.stringify({ online: on }) }); showKevinOnline(s); showToast(on ? (s.why === 'hours' ? "You're online" : "You're online for 3 hours") : "You're offline", 'success'); }
   catch (_) { showToast("Couldn't change it", 'error'); loadKevinOnline(); }
 }
 let liveTimer = null, liveTicks = 0, lastThreadIds = '';

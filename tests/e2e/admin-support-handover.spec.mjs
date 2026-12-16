@@ -16,10 +16,10 @@ const THREAD = { conversation: { id: "c-web", source: "website" }, user: CONVS[0
   { id: "m2", sender: "user", kind: "handover", body: "Does it do CIS?", created_at: new Date().toISOString() } ] };
 
 test.beforeEach(async ({ page }) => {
-  watching = false; online = false; statusPosts = [];
+  watching = false; online = false; statusPosts = []; savedHours = null;
   await page.addInitScript(() => sessionStorage.setItem("tileiq_admin_session", "test-session"));
 });
-let watching = false, online = false, statusPosts = [];
+let watching = false, online = false, statusPosts = [], savedHours = null;
 async function open(page, { reply = { ok: true, emailed: true }, replyStatus = 200 } = {}) {
   const posts = [];
   await page.route(url => url.href.startsWith(WORKER), route => {
@@ -27,8 +27,11 @@ async function open(page, { reply = { ok: true, emailed: true }, replyStatus = 2
     if (u.pathname === "/api/admin/conversations") return route.fulfill({ json: CONVS });
     if (u.pathname === "/api/admin/conversation") return route.fulfill({ json: { ...THREAD, watching } });
     if (u.pathname === "/api/admin/support/status") {
-      if (req.method() === "POST") { const b = req.postDataJSON(); online = b.online; statusPosts.push(b); }
-      return route.fulfill({ json: online ? { online: true, until: new Date(Date.now() + 3 * 3600e3).toISOString() } : { online: false, until: null } });
+      if (req.method() === "POST") { const b = req.postDataJSON(); if ("online" in b) online = b.online; if (b.hours) savedHours = b; statusPosts.push(b); }
+      const hours = savedHours?.hours || Object.fromEntries(["mon","tue","wed","thu","fri","sat","sun"].map(d => [d, { on: false, from: "09:00", to: "17:00" }]));
+      const base = { hours, hours_enabled: !!savedHours?.hours_enabled };
+      return route.fulfill({ json: online ? { ...base, online: true, why: "switch", until: new Date(Date.now() + 3 * 3600e3).toISOString() }
+        : { ...base, online: false, until: null, why: "off", next: savedHours?.hours_enabled ? "Monday at 6pm" : null } });
     }
     if (u.pathname === "/api/admin/reply") { posts.push(req.postDataJSON()); return route.fulfill({ status: replyStatus, json: reply }); }
     if (u.pathname === "/api/admin/assistant") return route.fulfill({ json: { config: { enabled: true }, spend: [], feedback: [], kb: "x", keys: {},
@@ -126,4 +129,30 @@ test("the open thread updates by itself when a new message comes in", async ({ p
   await page.clock.runFor(6000);
   await expect(page.locator("#thread-msgs")).toContainText("Are you there?");
   THREAD.messages.pop();
+});
+
+test("set hours: Monday to Sunday, checked, saved, and the next time is shown", async ({ page }) => {
+  await open(page);
+  await nav(page, "#nav-support");
+  await page.click("#kevin-hours-btn");
+  const rows = page.locator("#kevin-hours-days .kh-row");
+  await expect(rows).toHaveCount(7);
+  await expect(rows.first()).toContainText("Monday");
+  await expect(rows.last()).toContainText("Sunday");
+  const mon = page.locator('.kh-row[data-day="mon"]');
+  await mon.locator(".kh-on").check();
+  await mon.locator(".kh-from").fill("21:00");
+  await mon.locator(".kh-to").fill("18:00");
+  await page.check("#kevin-hours-on");
+  await page.click("#kevin-hours-save");
+  await expect(page.locator("#kevin-hours-err")).toContainText("Monday: the start needs to be before the end");
+  expect(statusPosts).toHaveLength(0);
+  await mon.locator(".kh-from").fill("18:00");
+  await mon.locator(".kh-to").fill("21:00");
+  await page.click("#kevin-hours-save");
+  await expect(page.locator("body")).toContainText("Hours saved");
+  expect(statusPosts[0].hours_enabled).toBe(true);
+  expect(statusPosts[0].hours.mon).toEqual({ on: true, from: "18:00", to: "21:00" });
+  expect(statusPosts[0].hours.sun.on).toBe(false);
+  await expect(page.locator("#kevin-online-note")).toContainText("next online Monday at 6pm");
 });
