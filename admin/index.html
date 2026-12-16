@@ -1273,6 +1273,12 @@ async function loadAssistant() {
       <div class="stat-card"><div class="stat-label">Today</div><div class="stat-value">${gbp(tRow.cost_gbp)}</div><div style="font-size:12px;color:var(--text-muted);margin-top:6px;">${Number(tRow.messages || 0)} answers, cap ${gbp(c.daily_cap_gbp)}</div></div>
       <div class="stat-card"><div class="stat-label">Ratings (31 days)</div><div class="stat-value">👍 ${up} · 👎 ${down}</div></div>
     </div>
+    <div class="stats-section-label">App and website (31 days)</div>
+    <div class="stat-grid" id="as-surfaces">
+      ${['app', 'website'].map(k => { const v = d.surfaces?.[k] || {}; return `<div class="stat-card"><div class="stat-label">${k === 'app' ? 'App Help' : 'Website chat'}</div>
+        <div class="stat-value">${d.counted_by_surface ? Number(v.answered || 0) : '–'}</div>
+        <div style="font-size:12px;color:var(--text-muted);margin-top:6px;">${d.counted_by_surface ? 'answers' + (v.failed ? ', ' + Number(v.failed) + ' errors' : '') : 'counted from Phase 5 on'} · 👍 ${Number(v.up || 0)} · 👎 ${Number(v.down || 0)}</div></div>`; }).join('')}
+    </div>
     <div class="card" style="margin-top:16px;"><h2>Limits</h2><p>Changes apply within a minute.</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;">
         ${AS_FIELDS.map(([k, label, help, step]) => `<label style="display:block;font-size:13px;font-weight:600;">${escHtml(label)}
@@ -2463,13 +2469,15 @@ function renderConvList() {
   el.innerHTML = conversations.map(c => {
     const name = c.user?.name || c.user?.email || 'Tiler';
     const initial = name.charAt(0).toUpperCase();
-    const preview = c.last_message?.body || 'No messages';
+    const preview = c.last_message?.kind === 'transcript' ? 'Shared their Help chat' : (c.last_message?.body || 'No messages');
+    const tag = c.source === 'website' ? '<span class="conv-tag" style="font-size:10px;font-weight:700;background:#dbeafe;color:#1e40af;border-radius:99px;padding:1px 7px;margin-left:6px;">Website · email</span>'
+      : (c.last_message?.kind === 'handover' || c.last_message?.kind === 'transcript') ? '<span class="conv-tag" style="font-size:10px;font-weight:700;background:#fef3c7;color:#92400e;border-radius:99px;padding:1px 7px;margin-left:6px;">Talk to Kevin</span>' : '';
     const unread = c.unread_admin || 0;
     return `<div class="conv-item ${unread ? 'unread' : ''} ${c.id === activeConvId ? 'active' : ''}"
-      onclick="openThread('${c.id}', '${escHtml(name)}', '${escHtml(c.user?.email || '')}')">
+      data-conv="${escHtml(c.id)}" onclick="openThread(this.dataset.conv)">
       <div class="conv-avatar">${initial}</div>
       <div class="conv-info">
-        <div class="conv-name">${escHtml(name)}</div>
+        <div class="conv-name">${escHtml(name)}${tag}</div>
         <div class="conv-preview">${escHtml(preview.substring(0, 55))}</div>
       </div>
       <div class="conv-meta">
@@ -2480,7 +2488,12 @@ function renderConvList() {
   }).join('');
 }
 
-async function openThread(convId, name, email) {
+async function openThread(convId) {
+  // Names come from the list (a website visitor typed theirs), never through an onclick string
+  if (!conversations.some(c => c.id === convId)) { try { await loadConversations(); } catch (_) {} }
+  const listed = conversations.find(c => c.id === convId) || {};
+  const name = listed.user?.name || listed.user?.email || '', email = listed.user?.email || '';
+  const website = listed.source === 'website';
   activeConvId = convId;
   renderConvList();
   location.hash = `conversation-${convId}`;
@@ -2496,9 +2509,10 @@ async function openThread(convId, name, email) {
     </div>
     <div class="thread-messages" id="thread-msgs"><div class="loading">Loading…</div></div>
     <div class="thread-input">
-      <textarea id="reply-input" placeholder="Type your reply…" rows="2"
+      ${website ? `<div style="font-size:12px;color:var(--text-muted);margin-bottom:6px;width:100%;">Website visitor: your reply is emailed to ${escHtml(email)} from Kevin at TileIQ; their answer comes to info@tile-iq.com.</div>` : ''}
+      <textarea id="reply-input" placeholder="${website ? 'Type your email reply…' : 'Type your reply…'}" rows="2"
         onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendReply('${convId}')}"></textarea>
-      <button class="send-btn" id="send-btn" onclick="sendReply('${convId}')">Send</button>
+      <button class="send-btn" id="send-btn" onclick="sendReply('${convId}')">${website ? 'Email reply' : 'Send'}</button>
     </div>`;
   try {
     const data = await api(`/api/admin/conversation?id=${convId}`);
@@ -2521,9 +2535,9 @@ function renderMessages(messages) {
   if (!messages.length) { el.innerHTML = '<div class="loading" style="color:#bbb">No messages yet</div>'; return; }
   el.innerHTML = messages.map(m => `
     <div>
-      <div class="msg from-${m.sender === 'admin' ? 'admin' : 'user'}">
-        ${escHtml(m.body)}
-        <div class="msg-time">${formatTime(m.created_at)}</div>
+      <div class="msg from-${m.sender === 'admin' ? 'admin' : 'user'}" ${m.kind === 'transcript' ? 'style="white-space:pre-wrap;"' : ''}>
+        ${m.kind === 'transcript' ? `<details><summary style="cursor:pointer;font-weight:600;">📎 Their Help chat (they ticked to include it)</summary>${escHtml(m.body)}</details>` : escHtml(m.body)}
+        <div class="msg-time">${m.kind === 'handover' ? 'Talk to Kevin · ' : ''}${formatTime(m.created_at)}</div>
       </div>
     </div>`).join('');
   el.scrollTop = el.scrollHeight;
@@ -2536,12 +2550,12 @@ async function sendReply(convId) {
   if (!body) return;
   btn.disabled = true;
   try {
-    await api('/api/admin/reply', { method: 'POST', body: JSON.stringify({ conversation_id: convId, body }) });
+    const r = await api('/api/admin/reply', { method: 'POST', body: JSON.stringify({ conversation_id: convId, body }) });
     input.value = '';
     const data = await api(`/api/admin/conversation?id=${convId}`);
     renderMessages(data.messages);
-    showToast('Reply sent', 'success');
-  } catch(e) { showToast('Failed to send', 'error'); }
+    showToast(r?.emailed ? 'Reply emailed' : 'Reply sent', 'success');
+  } catch(e) { showToast(e.message === '502' ? "The email didn't send. Nothing was saved; try again." : 'Failed to send', 'error'); }
   finally { btn.disabled = false; }
 }
 
