@@ -1113,7 +1113,8 @@ const GD_TRIGGERS = [
 ];
 const GD_STATUS = { shown: 'Shown', expanded: 'Opened', show_me: '"Show me" tapped', step_done: 'Steps done while shown', minimised: 'Made small',
   dismissed: 'Closed before finishing', completed: 'First estimate sent with it', closed_after_done: 'Closed after finishing',
-  turned_off: 'Turned off in Settings', turned_on: 'Turned on in Settings', revisited: 'Brought back from Help' };
+  turned_off: 'Turned off in Settings', turned_on: 'Turned on in Settings', revisited: 'Brought back from Help',
+  help_opened: '"Ask TileIQ" from the guide', help_question: 'Step questions asked', pro_opened: '"About TileIQ Pro" after the first send' };
 async function loadGuidance() {
   const status = document.getElementById('gd-status'), body = document.getElementById('gd-body');
   status.textContent = 'Loading…';
@@ -1122,10 +1123,11 @@ async function loadGuidance() {
     status.textContent = '';
     const c = d.config || { enabled: false, triggers: {} };
     const p = v => v === null || v === undefined ? '–' : v + '%';
+    const subs = !!d.subscriptions;            // store trial and paid, from RevenueCat
     const th = 'text-align:left;padding:8px 10px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);border-bottom:1px solid var(--border);';
     const td = 'padding:8px 10px;font-size:13px;border-bottom:1px solid var(--border);';
-    const row = (label, x) => `<tr><td style="${td}font-weight:600;">${label}</td><td style="${td}text-align:right;">${x.accounts}</td><td style="${td}text-align:right;"><b>${x.started}</b> (${p(x.rates.started)})</td><td style="${td}text-align:right;"><b>${x.completed}</b> (${p(x.rates.completed)})</td><td style="${td}text-align:right;"><b>${x.sent}</b> (${p(x.rates.sent)})</td><td style="${td}text-align:right;"><b>${x.returning}</b> (${p(x.rates.returning)})</td></tr>`;
-    const head = first => `<tr><th style="${th}">${first}</th><th style="${th}text-align:right;">Accounts</th><th style="${th}text-align:right;">Started</th><th style="${th}text-align:right;">Completed</th><th style="${th}text-align:right;">Sent</th><th style="${th}text-align:right;">Came back</th></tr>`;
+    const row = (label, x) => `<tr><td style="${td}font-weight:600;">${label}</td><td style="${td}text-align:right;">${x.accounts}</td><td style="${td}text-align:right;"><b>${x.started}</b> (${p(x.rates.started)})</td><td style="${td}text-align:right;"><b>${x.completed}</b> (${p(x.rates.completed)})</td><td style="${td}text-align:right;"><b>${x.sent}</b> (${p(x.rates.sent)})</td><td style="${td}text-align:right;"><b>${x.returning}</b> (${p(x.rates.returning)})</td>${subs ? `<td style="${td}text-align:right;"><b>${x.store_trial ?? 0}</b> (${p(x.rates.store_trial)})</td><td style="${td}text-align:right;"><b>${x.paid ?? 0}</b> (${p(x.rates.paid)})</td>` : ''}</tr>`;
+    const head = first => `<tr><th style="${th}">${first}</th><th style="${th}text-align:right;">Accounts</th><th style="${th}text-align:right;">Started</th><th style="${th}text-align:right;">Completed</th><th style="${th}text-align:right;">Sent</th><th style="${th}text-align:right;">Came back</th>${subs ? `<th style="${th}text-align:right;">Store trial</th><th style="${th}text-align:right;">Paid</th>` : ''}</tr>`;
     const counts = Object.entries(d.guide.by_status || {}).sort((a, b) => b[1] - a[1]);
     body.innerHTML = `
       <div class="card" style="margin-bottom:16px;" id="gd-switches">
@@ -1141,13 +1143,14 @@ async function loadGuidance() {
       </div>
       <div class="card" style="margin-bottom:16px;" id="gd-usage">
         <h2>How it's used</h2>
-        <p>Shown to <b>${d.guide.shown_to}</b> tiler${d.guide.shown_to === 1 ? '' : 's'} in this period. Only from people who allowed analytics in the app.</p>
+        <p>Shown to <b>${d.guide.shown_to}</b> tiler${d.guide.shown_to === 1 ? '' : 's'} in this period${d.guide.asked_help ? `, and <b>${d.guide.asked_help}</b> asked TileIQ for help from it` : ''}. Only from people who allowed analytics in the app.</p>
         ${counts.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;">${counts.map(([k, n]) => `<div><div style="font-size:22px;font-weight:800;">${n}</div><div style="font-size:12px;color:var(--text-muted);">${jrEsc(GD_STATUS[k] || k)}</div></div>`).join('')}</div>` : '<div style="font-size:13px;color:var(--text-muted);">Nothing yet.</div>'}
         ${Object.keys(d.guide.steps_done || {}).length ? `<p style="margin-top:10px;font-size:13px;">Steps done while it was showing: ${[1, 2, 3, 4].map(n => `step ${n}: <b>${d.guide.steps_done[n] || 0}</b>`).join(' · ')}</p>` : ''}
       </div>
       <div class="card" style="margin-bottom:16px;" id="gd-compare">
         <h2>Did it help?</h2>
-        <p>Accounts made in this period, as on the Funnel page (same people left out). "Saw the guide" only counts people who allowed analytics, so some who saw it will be in the other row.</p>
+        <p>Accounts made in this period, as on the Funnel page (same people left out). "Saw the guide" only counts people who allowed analytics, so some who saw it will be in the other row.
+          ${subs ? 'Store trial and Paid come from RevenueCat: the goal is tilers who go on to pay, not just send.' : '<span style="color:var(--text-muted);">Store trial and paid aren\'t shown (RevenueCat not reachable from the worker, or too many accounts).</span>'}</p>
         <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;">${head('')}${row('Saw the guide', d.comparison.saw_guide)}${row("Didn't", d.comparison.did_not)}</table></div>
         ${d.before_after ? `<h3 style="font-size:14px;margin:18px 0 6px;">Before and after it was switched on</h3>
           <p style="font-size:13px;">Accounts made in the ${d.before_after.days_each} days before and the ${d.before_after.days_each} days after ${new Date(d.before_after.switched_on).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}. Everyone counts here, whatever their analytics choice. With numbers this small, look at the counts first.</p>
