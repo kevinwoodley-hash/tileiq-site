@@ -12863,7 +12863,7 @@ function rmBuildChecklist() {
         ${items.map(([key, label, kind]) => `<div class="rmc-item${kind === "tile" ? " rmc-tile" : ""}" data-key="${key}">
             <div class="rmc-row" onclick="rmChecklistTap('${key}', event)">
                 ${kind === "tile" ? `<span class="rmc-chev" aria-hidden="true">▸</span>` : `<span class="rmc-tick" role="checkbox" aria-checked="false"></span>`}
-                <span class="rmc-label">${label}</span>
+                <span class="rmc-text"><span class="rmc-label">${label}</span><span class="rmc-sum"></span></span>
                 ${kind === "tile" ? "" : `<span class="rmc-chev" aria-hidden="true"></span>`}
             </div>
             <div class="rmc-slot" id="rmc-slot-${key}"></div>
@@ -12888,6 +12888,34 @@ function rmBuildChecklist() {
     container.dataset.built = "1";
     return container;
 }
+// One line's details open at a time, so the list stays short; the others fold to a one-line summary
+function rmChecklistOpen(key) {
+    [...rmOpenSections].forEach(k => { if (k !== key) { closeCollapse(k); rmOpenSections.delete(k); } });
+    openCollapse(key); rmOpenSections.add(key); rmActiveSection = key;
+    setTimeout(() => document.querySelector(`.rmc-item[data-key="${key}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
+}
+// What a folded, ticked line says under it: what's been chosen, or that nothing has yet
+function rmSectionSummary(key) {
+    const money = v => `${currencySymbol()}${(parseFloat(v) || 0).toFixed(2).replace(/\.00$/, "")}`;
+    if (RM_SEALANT_SELECT[key]) return "Included";
+    if (RM_MAIN_SWITCH[key]) return document.getElementById(RM_MAIN_SWITCH[key])?.checked ? "Included" : "";
+    if (RM_EXTRAWORK_ZONE[key]) {
+        const it = (extraWorkItems[RM_EXTRAWORK_ZONE[key]] || []).filter(i => (i.desc || "").trim() || parseFloat(i.cost) > 0);
+        return it.map(i => `${(i.desc || "Extra work").trim()}${parseFloat(i.cost) > 0 ? " " + money(i.cost) : ""}`).join(", ");
+    }
+    if (RM_NICHE_ZONE[key]) { const n = (niches[RM_NICHE_ZONE[key]] || []).length; return n ? `${n} niche${n === 1 ? "" : "s"}` : ""; }
+    if (RM_EXTRA_SURFACES[key]) { const n = extraSurfaces.filter(x => RM_EXTRA_SURFACES[key].includes(x.type)).length; return n ? `${n} more area${n === 1 ? "" : "s"}` : ""; }
+    const panel = document.getElementById("collapse-panel-" + key);
+    if (!panel) return "";
+    const names = [...panel.querySelectorAll('input[type="checkbox"]:checked')].map(el => {
+        const lab = el.closest("label") || (el.id && panel.querySelector(`label[for="${el.id}"]`));
+        return (lab?.textContent || "").replace(/\s*\+?\s*[£$€].*$/s, "").replace(/\s+/g, " ").trim();
+    }).filter(Boolean);
+    const nums = [...panel.querySelectorAll('input[type="number"]')].filter(el => !el.defaultValue && parseFloat(el.value) > 0);
+    if (names.length) return names.join(", ");
+    if (nums.length) return "Set";
+    return "";
+}
 function rmChecklistTap(key, ev) {
     const item = document.querySelector(`.rmc-item[data-key="${key}"]`);
     if (!item) return;
@@ -12898,13 +12926,13 @@ function rmChecklistTap(key, ev) {
     const ticked = item.classList.contains("rmc-on");
     if (tile || (ticked && !onTick)) {
         // Tile details, or the words of a ticked line: just show or hide its details
-        if (open) { closeCollapse(key); rmOpenSections.delete(key); } else { openCollapse(key); rmOpenSections.add(key); rmActiveSection = key; }
+        if (open) { closeCollapse(key); rmOpenSections.delete(key); } else rmChecklistOpen(key);
     } else if (!ticked) {
         // Tick: it's in the job, and its details open under it
         if (RM_SEALANT_SELECT[key]) rmSetSealant(key, true);
         if (RM_MAIN_SWITCH[key]) { const m = document.getElementById(RM_MAIN_SWITCH[key]); if (m && !m.checked) { m.checked = true; m.dispatchEvent(new Event("change", { bubbles: true })); } }
         item.classList.add("rmc-on");
-        openCollapse(key); rmOpenSections.add(key); rmActiveSection = key;
+        rmChecklistOpen(key);
         if (RM_EXTRAWORK_ZONE[key]) setTimeout(() => document.querySelector(`#extrawork-list-${RM_EXTRAWORK_ZONE[key]} input`)?.focus({ preventScroll: true }), 50);
     } else {
         // Untick: out of the price. Ask first if something had been filled in.
@@ -12934,6 +12962,13 @@ function renderRoomJumpNav() {
         item.classList.toggle("rmc-on", on);
         item.classList.toggle("rmc-open", open);
         const tick = item.querySelector(".rmc-tick"); if (tick) tick.setAttribute("aria-checked", on ? "true" : "false");
+        const sum = item.querySelector(".rmc-sum");
+        if (sum) {
+            const text = on && !open ? rmSectionSummary(key) : "";
+            const todo = on && !open && !text && !item.classList.contains("rmc-tile");
+            sum.textContent = todo ? "Nothing chosen yet. Tap to choose" : text;
+            sum.classList.toggle("rmc-todo", todo);
+        }
         const chev = item.querySelectorAll(".rmc-chev");
         chev.forEach(c => { c.textContent = item.classList.contains("rmc-tile") || on ? (open ? "▾" : "▸") : ""; });
     });
