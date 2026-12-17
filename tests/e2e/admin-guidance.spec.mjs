@@ -108,3 +108,18 @@ test("without subscription figures it says why, and the table doesn't pretend", 
   await expect(page.locator("#gd-compare th", { hasText: "Store trial" })).toHaveCount(0);
   await expect(page.locator("#gd-compare")).toContainText("Store trial and paid aren't shown");
 });
+
+test("more items: four switches, off by default, each saved on its own, with their figures", async ({ page }) => {
+  const posts = [];
+  const data = { ...ON, config: { ...ON.config, triggers: { ...ON.config.triggers, business_details: false, prices: true, after_accepted: false, free_days_end: false } },
+    tips: { prices: { shown_to: 3, acted: 2, done: 1, later: 0, closed: 1 } } };
+  await openGuidance(page, () => data, posts);
+  const tips = page.locator('#gd-switches input[data-tip]');
+  await expect(tips).toHaveCount(4);
+  await expect(page.locator('input[data-tip="business_details"]')).not.toBeChecked();
+  await expect(page.locator('input[data-tip="prices"]')).toBeChecked();
+  await expect(page.locator('#gd-switches')).toContainText("shown to 3, acted on by 2, done by 1");
+  await page.locator('input[data-tip="free_days_end"]').check();
+  await expect.poll(() => posts.length).toBe(1);
+  expect(posts[0].triggers).toEqual({ free_days_end: true });
+});

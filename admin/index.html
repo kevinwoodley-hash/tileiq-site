@@ -1111,10 +1111,18 @@ const GD_TRIGGERS = [
   ['estimate_no_room', 'Estimate with no room measured', 'Back on Home or Jobs with an estimate that has no room yet'],
   ['ready_to_send', 'Priced but not sent', 'Back on Home or Jobs with a priced estimate not sent yet']
 ];
+// More guide items (app GuideTips): each its own switch, off until switched on
+const GD_TIPS = [
+  ['business_details', 'Business details first', 'On an estimate ready to send, with no business name or phone/email yet: add them so the estimate looks professional'],
+  ['prices', 'Your prices', "On a priced estimate still using TileIQ's starting labour and tile prices: check your own rates"],
+  ['after_accepted', "After it's accepted", 'Their first accepted estimate: book it in, invoice it, record the payment'],
+  ['free_days_end', 'Before the free days end', 'With 4 to 1 free days left and not subscribed: what changes after day 14, and the 30-day store trial']
+];
 const GD_STATUS = { shown: 'Shown', expanded: 'Opened', show_me: '"Show me" tapped', step_done: 'Steps done while shown', minimised: 'Made small',
   dismissed: 'Closed before finishing', completed: 'First estimate sent with it', closed_after_done: 'Closed after finishing',
   turned_off: 'Turned off in Settings', turned_on: 'Turned on in Settings', revisited: 'Brought back from Help',
-  help_opened: '"Ask TileIQ" from the guide', help_question: 'Step questions asked', pro_opened: '"About TileIQ Pro" after the first send' };
+  help_opened: '"Ask TileIQ" from the guide', help_question: 'Step questions asked', pro_opened: '"About TileIQ Pro" after the first send',
+  tip_shown: 'Extra items shown', tip_action: 'Extra items acted on', tip_done: 'Extra items done', tip_later: 'Extra items put off', tip_closed: 'Extra items closed' };
 async function loadGuidance() {
   const status = document.getElementById('gd-status'), body = document.getElementById('gd-body');
   status.textContent = 'Loading…';
@@ -1140,6 +1148,12 @@ async function loadGuidance() {
         ${GD_TRIGGERS.map(([k, label, help]) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--border);font-size:13px;cursor:pointer;">
           <input type="checkbox" data-trigger="${k}" ${c.triggers[k] !== false ? 'checked' : ''} onchange="saveGuidance({ triggers: { ${k}: this.checked } })" style="margin-top:2px;">
           <span><b>${label}</b><br><span style="color:var(--text-muted);">${help}</span> <span style="color:var(--text-muted);">· shown ${d.guide.shown_by_trigger?.[k] || 0}× in this period</span></span></label>`).join('')}
+        <h3 style="font-size:14px;margin:16px 0 6px;">More items</h3>
+        <p style="font-size:12px;color:var(--text-muted);margin:0 0 4px;">Each shows once, at the moment it's needed, and only while the guide is on. They start off.</p>
+        ${GD_TIPS.map(([k, label, help]) => { const t = d.tips?.[k] || {}; return `<label style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--border);font-size:13px;cursor:pointer;">
+          <input type="checkbox" data-tip="${k}" ${c.triggers[k] === true ? 'checked' : ''} onchange="saveGuidance({ triggers: { ${k}: this.checked } })" style="margin-top:2px;">
+          <span><b>${label}</b><br><span style="color:var(--text-muted);">${help}</span>
+          <span style="color:var(--text-muted);" class="gd-tip-figs">· shown to ${t.shown_to || 0}, acted on by ${t.acted || 0}, done by ${t.done || 0}</span></span></label>`; }).join('')}
       </div>
       <div class="card" style="margin-bottom:16px;" id="gd-usage">
         <h2>How it's used</h2>
