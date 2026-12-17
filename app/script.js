@@ -10775,6 +10775,7 @@ function goEditRoom(idx) {
     rmUpdateOptionsBadge();
     rmCalc();
     rmResetWastageLines();
+    rmChecklistRefresh();
     show("screen-room");
 }
 
@@ -10788,6 +10789,7 @@ function rmSelectType(type, isEdit) {
     syncRoomJumpNavOffset();
     rmVisitedSections = new Set();
     rmActiveSection = null;
+    rmOpenSections = new Set();
     rmJumpShowAll = !!isEdit;   // editing a saved room shows every section, as before
     rmSetTypeChosen(true);
     renderRoomJumpNav();
@@ -10869,7 +10871,8 @@ function rmToggleFloor() {
     const show = document.getElementById("rm-r-inclfloor").checked;
     document.getElementById("rm-r-floor-opts").style.display = show ? "" : "none";
     // Floor sections leave/rejoin the jump nav; close one that was open
-    if (!show && RM_ROOM_FLOOR_KEYS.includes(rmActiveSection)) { closeCollapse(rmActiveSection); rmActiveSection = null; }
+    if (!show) RM_ROOM_FLOOR_KEYS.forEach(k => { if (rmOpenSections.has(k)) { closeCollapse(k); rmOpenSections.delete(k); } });
+    if (!show && RM_ROOM_FLOOR_KEYS.includes(rmActiveSection)) rmActiveSection = [...rmOpenSections].pop() || null;
     renderRoomJumpNav(); renderRoomSummary(); syncRoomSectionCards();
     rmCalc();
 }
@@ -12654,7 +12657,10 @@ const RM_JUMP_SECTIONS = {
     shower: [["shower-wall-tile","Wall Tiles"], ["shower-wall-prep","Wall Prep"], ["shower-floor-opts","Wetroom Tray"], ["niches-sh","Niches"], ["sealant-sh","Sealant"], ["extrawork-sh","Extra Work"], ["shower-extra","+ Floors / Walls"]],
 };
 let rmVisitedSections = new Set(); // top-level sections the tiler has opened + moved on from
-let rmActiveSection = null;        // top-level section currently open, if any
+let rmActiveSection = null;        // top-level section opened most recently, if any
+// What's included (Dec 2026): several sections can be open together, so a tiler can tap Tile, Prep
+// and Extra Work in turn and fill them all in. Tapping an open one's button closes it again.
+let rmOpenSections = new Set();
 
 const RM_ROOM_FLOOR_KEYS = ["room-floor-tile","room-floor-prep","ufh-r","wetroom-r"];
 function rmJumpSectionsForCurrentType() {
@@ -12675,20 +12681,16 @@ function toggleCollapse(key) {
     const isTopLevel = rmJumpKeysForCurrentType().includes(key);
     const isHidden = panel.classList.contains("hidden");
     if (isHidden) {
-        // Opening — close siblings in the same group first
-        for (const group of Object.values(COLLAPSE_GROUPS)) {
+        // Opening — close siblings in the same group first (not for What's included sections,
+        // which can be open together)
+        for (const group of (isTopLevel ? [] : Object.values(COLLAPSE_GROUPS))) {
             if (group.includes(key)) {
                 group.forEach(k => { if (k !== key) closeCollapse(k); });
                 break;
             }
         }
-        // One top-level section open at a time — the previous one collapses
-        // into a breadcrumb (marked visited) as soon as you move to another.
-        if (isTopLevel && rmActiveSection && rmActiveSection !== key) {
-            closeCollapse(rmActiveSection);
-            rmVisitedSections.add(rmActiveSection);
-        }
-        if (isTopLevel) rmActiveSection = key;
+        // Several top-level sections can be open together; each one opened is remembered
+        if (isTopLevel) { rmActiveSection = key; rmOpenSections.add(key); }
         panel.classList.remove("hidden");
         if (arrow) arrow.textContent = "▾";
         if (toggle) toggle.classList.add("active");
@@ -12698,7 +12700,8 @@ function toggleCollapse(key) {
         if (toggle) toggle.classList.remove("active");
         if (isTopLevel) {
             rmVisitedSections.add(key);
-            if (rmActiveSection === key) rmActiveSection = null;
+            rmOpenSections.delete(key);
+            if (rmActiveSection === key) rmActiveSection = [...rmOpenSections].pop() || null;
         }
     }
     if (isTopLevel) { renderRoomJumpNav(); renderRoomSummary(); }
@@ -12729,14 +12732,14 @@ function syncRoomSectionCards() {
         // active" — every top-level header row stays hidden until its own
         // blue jump-nav button is tapped, rather than sitting there restating
         // the same label the button above it already shows.
-        toggle.classList.toggle("hidden", key !== rmActiveSection);
+        toggle.classList.toggle("hidden", !rmOpenSections.has(key));
         const card = toggle.closest(".form-card");
         if (!card) return;
         if (!cardKeys.has(card)) cardKeys.set(card, []);
         cardKeys.get(card).push(key);
     });
     cardKeys.forEach((keysInCard, card) => {
-        card.classList.toggle("hidden", !keysInCard.includes(rmActiveSection));
+        card.classList.toggle("hidden", !keysInCard.some(k => rmOpenSections.has(k)));
     });
 }
 
@@ -12750,36 +12753,197 @@ function jumpToSection(key) {
     document.getElementById("collapse-toggle-" + key)?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-// Re-renders the jump-nav for the current room type: untouched sections are
-// plain chips, the one currently open is highlighted, and anything the
-// tiler's already been into and moved on from shows as a done breadcrumb.
-// What's included shows three chips first (the tile, its prep, and Extra Work); the rest sit behind
-// "More extras". A chip that's open or already set stays in view. Same sections either way.
-let rmJumpShowAll = false;
-function rmJumpPrimaryKeys(sections) {
-    const keys = sections.slice(0, 2).map(([k]) => k);
-    const ew = sections.find(([k]) => k.startsWith("extrawork"));
-    keys.push(ew ? ew[0] : (sections[2] || [])[0]);
-    return keys.filter(Boolean);
+// "What's involved in this job?" (Dec 2026): the room's sections as a tick list in plain English,
+// grouped Tiles / Preparation / Installation / Finishing / Other. The same sections and boxes as
+// before: each section's own details are moved under its line, so ticking opens them right there.
+// The tile details are always part of the price, so they're a row that opens rather than a tick.
+// Unticking a section takes it out of the price (its boxes go back to how a new room starts).
+const RM_CHECKLIST = {
+    room: [
+        ["Tiles", [["walltiles", "Wall tiles: size, type and price", "tile"], ["room-floor-tile", "Floor tiles: size, type and price", "tile"]]],
+        ["Preparation", [["room-wall-prep", "Wall preparation"], ["room-floor-prep", "Floor preparation"]]],
+        ["Installation", [["ufh-r", "Underfloor heating"], ["wetroom-r", "Wet room tray"], ["niches-r", "Niches (shelves set into the wall)"]]],
+        ["Finishing", [["sealant", "Silicone sealant"], ["trim", "Tile trim"]]],
+        ["Other", [["extrawork", "Extra work, e.g. removing old tiles"], ["room-extra-floors", "Another floor area"], ["room-extra-walls", "Another wall area"]]],
+    ],
+    floor: [
+        ["Tiles", [["floor-tile", "Tiles: size, type and price", "tile"]]],
+        ["Preparation", [["floor-prep", "Floor preparation"]]],
+        ["Installation", [["ufh-f", "Underfloor heating"], ["wetroom-f", "Wet room tray"]]],
+        ["Finishing", [["sealant-f", "Silicone sealant"], ["trim-f", "Tile trim"]]],
+        ["Other", [["extrawork-f", "Extra work, e.g. removing old tiles"], ["floor-extra", "Another floor area"]]],
+    ],
+    wall: [
+        ["Tiles", [["wall-tile", "Tiles: size, type and price", "tile"]]],
+        ["Preparation", [["wall-prep", "Wall preparation"]]],
+        ["Installation", [["niches-w", "Niches (shelves set into the wall)"]]],
+        ["Finishing", [["sealant-w", "Silicone sealant"], ["trim-w", "Tile trim"]]],
+        ["Other", [["extrawork-w", "Extra work, e.g. removing old tiles"], ["wall-extra", "Another wall area"]]],
+    ],
+    shower: [
+        ["Tiles", [["shower-wall-tile", "Wall tiles: size, type and price", "tile"]]],
+        ["Preparation", [["shower-wall-prep", "Wall preparation and tanking"]]],
+        ["Installation", [["shower-floor-opts", "Shower floor and wet room tray"], ["niches-sh", "Niches (shelves set into the wall)"]]],
+        ["Finishing", [["sealant-sh", "Silicone sealant"]]],
+        ["Other", [["extrawork-sh", "Extra work, e.g. removing old tiles"], ["shower-extra", "Another floor or wall area"]]],
+    ],
+};
+// Sections switched on by one box: the others inside only count when it's ticked (the wet room
+// tray's own tanking box starts ticked, for example)
+const RM_MAIN_SWITCH = { "wetroom-r": "rm-r-wetroom", "wetroom-f": "rm-f-wetroom", "shower-floor-opts": "rm-sh-inclfloor", "ufh-r": "rm-r-ufh", "ufh-f": "rm-f-ufh" };
+const RM_SEALANT_SELECT = { "sealant": "rm-sealant-enabled", "sealant-f": "rm-f-sealant-enabled", "sealant-w": "rm-w-sealant-enabled", "sealant-sh": "rm-sh-sealant-enabled" };
+const RM_EXTRAWORK_ZONE = { "extrawork": "r", "extrawork-f": "f", "extrawork-w": "w", "extrawork-sh": "sh" };
+const RM_NICHE_ZONE = { "niches-r": "r", "niches-w": "w", "niches-sh": "sh" };
+const RM_EXTRA_SURFACES = { "room-extra-floors": ["floor"], "room-extra-walls": ["wall"], "floor-extra": ["floor"], "wall-extra": ["wall"], "shower-extra": ["floor", "wall"] };
+let rmJumpShowAll = false; // kept for older callers; the tick list always shows every line
+
+// Is this section part of the room's price right now?
+function rmSectionInUse(key) {
+    if (RM_SEALANT_SELECT[key]) return document.getElementById(RM_SEALANT_SELECT[key])?.value !== "false";
+    if (RM_EXTRAWORK_ZONE[key]) return (extraWorkItems[RM_EXTRAWORK_ZONE[key]] || []).some(it => (it.desc || "").trim() || parseFloat(it.cost) > 0);
+    if (RM_NICHE_ZONE[key]) return (niches[RM_NICHE_ZONE[key]] || []).length > 0;
+    if (RM_EXTRA_SURFACES[key]) {
+        const types = RM_EXTRA_SURFACES[key];
+        if (key.startsWith("room-")) return extraSurfaces.some(x => types.includes(x.type));
+        return currentSurfType === (key === "shower-extra" ? "shower" : key === "floor-extra" ? "floor" : "wall") && extraSurfaces.some(x => types.includes(x.type));
+    }
+    if (RM_MAIN_SWITCH[key]) return !!document.getElementById(RM_MAIN_SWITCH[key])?.checked;
+    // Anything ticked inside it (prep options, tanking), or a number typed into a
+    // box that starts empty (trim lengths, heating prices)
+    const panel = document.getElementById("collapse-panel-" + key);
+    if (!panel) return false;
+    return [...panel.querySelectorAll("input")].some(el => {
+        if (el.type === "checkbox") return el.checked;
+        if (el.type === "number") return !el.defaultValue && parseFloat(el.value) > 0;
+        return false;
+    });
 }
-function rmShowAllExtras() { rmJumpShowAll = true; renderRoomJumpNav(); }
-function renderRoomJumpNav() {
+// Take a section out of the price: nothing in it ticked, its boxes back to how they start
+function rmClearSection(key) {
+    if (RM_SEALANT_SELECT[key]) { const el = document.getElementById(RM_SEALANT_SELECT[key]); if (el) { el.value = "false"; el.dispatchEvent(new Event("change", { bubbles: true })); } return; }
+    if (RM_EXTRAWORK_ZONE[key]) { extraWorkItems[RM_EXTRAWORK_ZONE[key]] = []; renderExtraWork(RM_EXTRAWORK_ZONE[key]); return; }
+    if (RM_NICHE_ZONE[key]) { niches[RM_NICHE_ZONE[key]] = []; renderNiches(RM_NICHE_ZONE[key]); return; }
+    if (RM_EXTRA_SURFACES[key]) {
+        const types = RM_EXTRA_SURFACES[key];
+        extraSurfaces = extraSurfaces.filter(x => !types.includes(x.type));
+        try { renderExtraSurfaces(); } catch (_) {}
+        try { renderExtraSurfacesRoom(); } catch (_) {}
+        try { renderExtraSurfacesShower(); } catch (_) {}
+        return;
+    }
+    const panel = document.getElementById("collapse-panel-" + key);
+    if (!panel) return;
+    const els = [...panel.querySelectorAll("input, select")];
+    const main = RM_MAIN_SWITCH[key];
+    const reset = () => els.forEach(el => {
+        if (el.type === "checkbox" || el.type === "radio") el.checked = main ? (el.id === main ? false : el.defaultChecked) : false;
+        else if (el.tagName === "SELECT") { const d = [...el.options].find(o => o.defaultSelected) || el.options[0]; if (d) el.value = d.value; }
+        else if (el.type !== "hidden") el.value = el.defaultValue || "";
+    });
+    reset();
+    // Let each box's own handler tidy what it shows (e.g. the tray size row), then make sure
+    // nothing a handler ticked on the way stays ticked
+    els.filter(el => el.type === "checkbox" || el.tagName === "SELECT").forEach(el => { try { el.dispatchEvent(new Event("change", { bubbles: true })); } catch (_) {} });
+    reset();
+}
+function rmSetSealant(key, on) {
+    const el = document.getElementById(RM_SEALANT_SELECT[key]);
+    if (el && on && el.value === "false") { el.value = "true"; el.dispatchEvent(new Event("change", { bubbles: true })); }
+}
+
+// Build the list for the current room type once, and move each section's details under its line
+function rmBuildChecklist() {
     const container = document.getElementById("rm-jump-nav-" + currentSurfType);
+    if (!container || container.dataset.built === "1") return container;
+    const groups = RM_CHECKLIST[currentSurfType] || [];
+    container.classList.add("rm-checklist");
+    container.classList.remove("rm-jump-nav");   // not the old pinned bar of buttons
+    container.innerHTML = groups.map(([g, items]) => `<div class="rmc-group" data-group="${g}">
+        <div class="rmc-group-title">${g}</div>
+        ${items.map(([key, label, kind]) => `<div class="rmc-item${kind === "tile" ? " rmc-tile" : ""}" data-key="${key}">
+            <div class="rmc-row" onclick="rmChecklistTap('${key}', event)">
+                ${kind === "tile" ? `<span class="rmc-chev" aria-hidden="true">▸</span>` : `<span class="rmc-tick" role="checkbox" aria-checked="false"></span>`}
+                <span class="rmc-label">${label}</span>
+                ${kind === "tile" ? "" : `<span class="rmc-chev" aria-hidden="true"></span>`}
+            </div>
+            <div class="rmc-slot" id="rmc-slot-${key}"></div>
+        </div>`).join("")}
+    </div>`).join("");
+    const emptied = new Set();
+    groups.forEach(([, items]) => items.forEach(([key]) => {
+        const toggle = document.getElementById("collapse-toggle-" + key);
+        const panel = document.getElementById("collapse-panel-" + key);
+        const slot = document.getElementById("rmc-slot-" + key);
+        if (!panel || !slot) return;
+        const card = (toggle || panel).closest(".form-card");
+        if (toggle) slot.appendChild(toggle);
+        slot.appendChild(panel);
+        if (card) emptied.add(card);
+    }));
+    // A card whose sections have all moved into the list has nothing left to show
+    emptied.forEach(card => {
+        const left = [...card.querySelectorAll("input, select, button, textarea, label")].some(el => !el.closest(".rmc-slot"));
+        if (!left) card.classList.add("rmc-moved-card");
+    });
+    container.dataset.built = "1";
+    return container;
+}
+function rmChecklistTap(key, ev) {
+    const item = document.querySelector(`.rmc-item[data-key="${key}"]`);
+    if (!item) return;
+    const panel = document.getElementById("collapse-panel-" + key);
+    const open = panel && !panel.classList.contains("hidden");
+    const tile = item.classList.contains("rmc-tile");
+    const onTick = ev && ev.target && ev.target.classList && ev.target.classList.contains("rmc-tick");
+    const ticked = item.classList.contains("rmc-on");
+    if (tile || (ticked && !onTick)) {
+        // Tile details, or the words of a ticked line: just show or hide its details
+        if (open) { closeCollapse(key); rmOpenSections.delete(key); } else { openCollapse(key); rmOpenSections.add(key); rmActiveSection = key; }
+    } else if (!ticked) {
+        // Tick: it's in the job, and its details open under it
+        if (RM_SEALANT_SELECT[key]) rmSetSealant(key, true);
+        if (RM_MAIN_SWITCH[key]) { const m = document.getElementById(RM_MAIN_SWITCH[key]); if (m && !m.checked) { m.checked = true; m.dispatchEvent(new Event("change", { bubbles: true })); } }
+        item.classList.add("rmc-on");
+        openCollapse(key); rmOpenSections.add(key); rmActiveSection = key;
+        if (RM_EXTRAWORK_ZONE[key]) setTimeout(() => document.querySelector(`#extrawork-list-${RM_EXTRAWORK_ZONE[key]} input`)?.focus({ preventScroll: true }), 50);
+    } else {
+        // Untick: out of the price. Ask first if something had been filled in.
+        const label = item.querySelector(".rmc-label")?.textContent || "this";
+        if (rmSectionInUse(key) && !confirm(`Take "${label}" off this room? What you entered for it will be cleared.`)) return;
+        rmClearSection(key);
+        item.classList.remove("rmc-on");
+        closeCollapse(key); rmOpenSections.delete(key);
+        if (rmActiveSection === key) rmActiveSection = [...rmOpenSections].pop() || null;
+    }
+    rmCalc();
+    renderRoomJumpNav();
+    renderRoomSummary();
+}
+function rmChipTap(key) { rmChecklistTap(key); }
+function rmShowAllExtras() { renderRoomJumpNav(); }
+function renderRoomJumpNav() {
+    const container = rmBuildChecklist();
     if (!container) return;
-    const sections = rmJumpSectionsForCurrentType();
-    const primary = rmJumpPrimaryKeys(sections);
-    const shown = rmJumpShowAll ? sections : sections.filter(([key]) => primary.includes(key) || key === rmActiveSection || rmVisitedSections.has(key));
-    const more = sections.length - shown.length;
-    container.innerHTML = shown.map(([key, label]) => {
-        const isActive = key === rmActiveSection;
-        const isDone   = !isActive && rmVisitedSections.has(key);
-        const cls = isActive ? "rm-jump-active" : isDone ? "rm-jump-done" : "";
-        return `<button type="button" onclick="jumpToSection('${key}')" class="${cls}">${isDone ? "✓ " : ""}${label}</button>`;
-    }).join("") + (more > 0 ? `<button type="button" class="rm-jump-more" onclick="rmShowAllExtras()">＋ More extras (${more})</button>` : "");
-    // Chip text/wrapping just changed, which can change the nav's own height —
-    // re-measure so scroll-margin-top stays accurate for the next jump.
+    const keys = rmJumpKeysForCurrentType();
+    container.querySelectorAll(".rmc-item").forEach(item => {
+        const key = item.dataset.key;
+        item.style.display = keys.includes(key) ? "" : "none";        // e.g. floor lines when Include floor is off
+        const panel = document.getElementById("collapse-panel-" + key);
+        const open = !!panel && !panel.classList.contains("hidden");
+        const on = item.classList.contains("rmc-tile") ? false : (open || rmSectionInUse(key) || item.classList.contains("rmc-on"));
+        item.classList.toggle("rmc-on", on);
+        item.classList.toggle("rmc-open", open);
+        const tick = item.querySelector(".rmc-tick"); if (tick) tick.setAttribute("aria-checked", on ? "true" : "false");
+        const chev = item.querySelectorAll(".rmc-chev");
+        chev.forEach(c => { c.textContent = item.classList.contains("rmc-tile") || on ? (open ? "▾" : "▸") : ""; });
+    });
+    container.querySelectorAll(".rmc-group").forEach(g => {
+        g.style.display = [...g.querySelectorAll(".rmc-item")].some(i => i.style.display !== "none") ? "" : "none";
+    });
     syncRoomJumpNavOffset();
 }
+// A line that's been ticked stays ticked when another section changes it (e.g. editing a room)
+function rmChecklistRefresh() { try { renderRoomJumpNav(); } catch (_) {} }
 
 // Editable preview near the bottom of the form — everything set so far,
 // tap any row to jump straight back and change it.
@@ -12814,7 +12978,12 @@ function syncRoomJumpNavOffset() {
     const headerH = header ? header.offsetHeight : 0;
     if (header) document.documentElement.style.setProperty("--room-header-h", headerH + "px");
     const nav = document.getElementById("rm-jump-nav-" + currentSurfType);
-    const navH = (nav && !nav.closest(".hidden")) ? nav.offsetHeight : 0;
+    // The bar of What's included buttons stays pinned under the header while scrolling, unless it's
+    // tall enough to cover much of a small phone (all the buttons showing, several rows): then it
+    // scrolls with the page, so the options under it can always be reached.
+    if (nav) { nav.classList.remove("rm-jump-unpinned"); if (nav.offsetHeight > window.innerHeight * 0.22) nav.classList.add("rm-jump-unpinned"); }
+    const pinned = nav && !nav.classList.contains("rm-jump-unpinned") && !nav.classList.contains("rm-checklist");
+    const navH = (nav && pinned && !nav.closest(".hidden")) ? nav.offsetHeight : 0;
     document.documentElement.style.setProperty("--room-sticky-h", (headerH + navH) + "px");
 }
 

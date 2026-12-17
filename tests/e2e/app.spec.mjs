@@ -91,12 +91,11 @@ test.describe("Web app", () => {
     await page.locator("#rm-r-length").fill("2.8");
     await page.locator("#rm-r-width").fill("2.2");
     await page.locator("#rm-r-height").fill("2.4");
-    await page.locator("#screen-room").getByRole("button", { name: "Wall Prep" }).click();
+    // "What's involved in this job?": tick the work, its details open under it
+    await page.locator('#rm-jump-nav-room .rmc-item[data-key="room-wall-prep"] .rmc-row').click();
     await page.locator("#rm-r-wtanking-a").check();
     await page.locator("#rm-r-wtanking-b").check();
-    await page.waitForTimeout(700);                                     // the jump's scroll settles
-    await page.locator("#screen-room").getByRole("button", { name: /More extras/ }).click();   // Floor Prep is under More extras
-    await page.locator("#screen-room").getByRole("button", { name: "Floor Prep" }).click();
+    await page.locator('#rm-jump-nav-room .rmc-item[data-key="room-floor-prep"] .rmc-row').click();
     await page.locator("#rm-r-membrane").check();
     await page.locator("#screen-room").getByRole("button", { name: "Save Room" }).click();
 
