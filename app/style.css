@@ -1360,7 +1360,56 @@ body.has-bottom-nav .sticky-actions { bottom: calc(64px + env(safe-area-inset-bo
     display: block; font-size: 13px; font-weight: 500; color: var(--muted); margin-top: 2px;
 }
 #screen-room .rm-jump-nav { padding-top: 8px; }
+#screen-room .rm-jump-nav button.rm-jump-more { background: transparent; border: 1px dashed var(--border); color: var(--muted); box-shadow: none; }
+
+/* First room (Dec 2026): nothing is picked until the tiler chooses what they're tiling */
+.rm-pick-hint { display: none; font-size: 14px; color: var(--muted); text-align: center; margin: 4px 0 14px; }
+#screen-room.rm-no-type .rm-pick-hint { display: block; }
+#screen-room.rm-no-type .page-body > :not(.form-section-label):not(.stype-row):not(.rm-pick-hint):not(.form-actions) { display: none !important; }
+
+/* Room measurements (Dec 2026): wastage as one line, total m² and sketch folded under "Other ways to measure" */
+#screen-room .rm-wastage-line { background: none; border: 0; padding: 6px 0 2px; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; text-align: left; }
+#screen-room .rm-wastage-line:hover { color: var(--amber, #E07A2F); }
+#screen-room details.rm-other-measure { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 8px; }
+#screen-room details.rm-other-measure > summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--ink); list-style: none; }
+#screen-room details.rm-other-measure > summary::-webkit-details-marker { display: none; }
+#screen-room details.rm-other-measure > summary::before { content: "▸ "; color: var(--muted); }
+#screen-room details.rm-other-measure[open] > summary::before { content: "▾ "; }
+#screen-room details.rm-other-measure > summary span { font-weight: 500; color: var(--muted); margin-left: 6px; }
+/* Estimate screen (Dec 2026): Options folded under the total */
+#q-options > summary::-webkit-details-marker { display: none; }
+#q-options > summary > span:first-child::before { content: "▸ "; color: var(--muted); }
+#q-options[open] > summary > span:first-child::before { content: "▾ "; }
 #screen-room .rm-jump-nav button {
     font-size: 13px; padding: 9px 14px; min-height: 38px;
     box-shadow: 0 1px 3px rgba(0,0,0,.18);
 }
+
+/* Guide tips (business details, prices, after it's accepted, free days ending): the guide's look */
+#guide-tip { position: fixed; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); z-index: 9001; max-width: calc(100% - 24px); font-family: inherit; }
+#guide-tip .sh-pill { background: #f59e0b; color: #000; border: 0; border-radius: 999px; padding: 12px 18px; font-size: 14px; font-weight: 800; box-shadow: 0 6px 20px rgba(0,0,0,.35); cursor: pointer; min-height: 44px; }
+#guide-tip .sh-card { width: 330px; max-width: 100%; background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 18px; padding: 16px; box-shadow: 0 12px 34px rgba(0,0,0,.45); }
+#guide-tip .sh-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+#guide-tip .sh-kicker { font-size: 11px; font-weight: 800; letter-spacing: .1em; color: #f59e0b; }
+#guide-tip .sh-title { font-size: 17px; font-weight: 800; margin-top: 2px; }
+#guide-tip .sh-x { background: #334155; color: #e2e8f0; border: 0; border-radius: 10px; width: 36px; height: 36px; font-size: 18px; font-weight: 800; cursor: pointer; flex-shrink: 0; }
+#guide-tip .sh-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+#guide-tip .sh-list li { display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center; font-size: 14px; line-height: 1.35; }
+#guide-tip .sh-list li.sh-done span { color: #94a3b8; text-decoration: line-through; }
+#guide-tip .sh-tick { width: 30px; height: 30px; border-radius: 999px; border: 2px solid #475569; background: transparent; color: #e2e8f0; font-size: 13px; font-weight: 800; cursor: pointer; padding: 0; }
+#guide-tip .sh-done .sh-tick { background: #10b981; border-color: #10b981; color: #fff; }
+#guide-tip .sh-go { background: #f59e0b; color: #000; border: 0; border-radius: 10px; padding: 8px 10px; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap; min-height: 36px; }
+#guide-tip .sh-note, #guide-tip .sh-p { margin: 12px 0 0; font-size: 12.5px; color: #94a3b8; line-height: 1.45; }
+#guide-tip .sh-p { font-size: 14px; color: #cbd5e1; margin: 0 0 12px; }
+#guide-tip .sh-cta { display: block; text-align: center; background: #f59e0b; color: #000; text-decoration: none; border-radius: 12px; padding: 13px; font-size: 14px; font-weight: 800; margin-bottom: 8px; }
+#guide-tip .sh-pillrow { display: flex; align-items: center; gap: 6px; }
+#guide-tip .sh-pill { touch-action: none; }
+#guide-tip .sh-close { width: 36px; height: 36px; border-radius: 999px; border: 0; background: #334155; color: #e2e8f0; font-size: 15px; font-weight: 800; cursor: pointer; box-shadow: 0 6px 20px rgba(0,0,0,.35); flex-shrink: 0; }
+#guide-tip .sh-head { touch-action: none; cursor: grab; }
+#guide-tip .sh-btns { display: flex; gap: 6px; flex-shrink: 0; }
+#guide-tip .sh-tip { margin: -4px 0 10px; font-size: 11.5px; color: #64748b; }
+#guide-tip .sh-link { width: 100%; background: transparent; color: #94a3b8; border: 0; padding: 10px; font-size: 14px; font-weight: 600; cursor: pointer; }
+#guide-tip .sh-p b { color: #fff; }
+#guide-tip .sh-actions { display: flex; gap: 8px; margin-top: 10px; }
+#guide-tip .sh-actions .sh-cta { flex: 1; text-align: center; }
+#guide-tip .sh-actions .sh-link { flex: 1; width: auto; }

@@ -533,7 +533,6 @@
             <button onclick="goSettings()" class="btn-icon" title="Settings">⚙</button>
             <button id="pro-badge-btn" onclick="showPaywall('home')" style="display:none;background:#f59e0b;color:#000;border:none;border-radius:99px;padding:3px 10px;font-size:11px;font-weight:800;cursor:pointer;">PRO</button>
             <button id="btn-admin" onclick="goAdmin()" class="btn-icon" title="Admin" style="display:none;">🛠</button>
-            <button onclick="authSignOut()" class="btn-icon" title="Sign out">⎋</button>
         </div>
     </header>
     <div class="page-body" style="display:flex;flex-direction:column;gap:12px;padding:14px 16px 24px;">
@@ -546,8 +545,8 @@
         <div style="display:flex;gap:10px;width:100%;">
             <button onclick="goNewJob()" style="flex:1;min-width:0;background:linear-gradient(135deg,#f59e0b,#eab308);border:none;border-radius:14px;padding:14px;display:flex;flex-direction:column;align-items:flex-start;gap:3px;cursor:pointer;box-shadow:0 4px 16px rgba(245,158,11,.4);">
                 <span style="font-size:22px;">➕</span>
-                <div style="font-size:15px;font-weight:800;color:#1c1400;">New Job</div>
-                <div style="font-size:10px;color:#5c4300;font-weight:600;">Create a tiling job</div>
+                <div style="font-size:15px;font-weight:800;color:#1c1400;">New estimate</div>
+                <div style="font-size:10px;color:#5c4300;font-weight:600;">Price a tiling job</div>
             </button>
             <button onclick="trackDemoFeature('jobs');document.getElementById('jobs-quote-filter').value='';goDashboard();" style="flex:1;min-width:0;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px;display:flex;flex-direction:column;align-items:flex-start;gap:3px;cursor:pointer;box-shadow:var(--shadow);">
                 <span style="font-size:22px;">📋</span>
@@ -843,16 +842,13 @@
                 <img src="data:image/jpeg;base64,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" style="height:42px;width:auto;object-fit:contain;vertical-align:middle;" alt="TileIQ Pro">
                 <span id="offline-badge" style="display:none;font-size:10px;font-weight:700;background:#dc2626;color:#fff;padding:2px 6px;border-radius:99px;margin-left:6px;">✈<span class="badge-word"> Offline</span></span>
             </div>
-            <button id="theme-toggle" onclick="toggleTheme()" class="btn-icon" title="Toggle dark mode">🌙</button>
             <button onclick="goHelp()" class="btn-icon" title="Help">❓</button>
-            <button onclick="exportAllData()" class="btn-icon" title="Export data">📤</button>
             <button onclick="goSettings()" class="btn-icon" title="Settings">⚙</button>
-            <button onclick="authSignOut()" class="btn-icon" title="Sign out">⎋</button>
         </div>
         <!-- Bottom row: greeting + new job -->
         <div style="display:flex;align-items:center;justify-content:space-between;padding:0 16px 12px;">
             <div id="header-greeting" style="font-size:16px;font-weight:700;color:var(--text);"></div>
-            <button onclick="goNewJob()" class="btn-primary">+ New Job</button>
+            <button onclick="goNewJob()" class="btn-primary">+ New estimate</button>
         </div>
     </header>
     <div class="page-body">
@@ -865,7 +861,7 @@
         <div id="start-switch-jobs" class="start-switch" style="display:none;"></div>
         <div id="reminder-banner" style="display:none;margin-bottom:12px;"></div>
         <div id="quote-totals-bar" style="display:none;gap:8px;margin-bottom:12px;"></div>
-        <div style="margin-bottom:12px;">
+        <div id="jobs-controls" style="margin-bottom:12px;">
             <input id="jobs-search" type="search" placeholder="🔍 Search customers or estimates…" oninput="renderDashboard()" style="width:100%;box-sizing:border-box;padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:15px;margin-bottom:8px;">
             <select id="jobs-quote-filter" onchange="renderDashboard()" style="width:100%;box-sizing:border-box;padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:14px;">
                 <option value="">All Jobs</option>
@@ -903,7 +899,7 @@
 <div id="screen-new-job" class="screen hidden">
     <header class="app-header"><div class="header-row">
         <button onclick="goDashboard()" class="btn-back">← Back</button>
-        <h2 class="header-title">New Job</h2>
+        <h2 class="header-title">New estimate</h2>
         <div></div>
     </div></header>
     <div class="page-body">
@@ -911,7 +907,6 @@
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
                 <div class="form-section-label" style="margin-bottom:0;">Customer Details</div>
                 <div style="display:flex;gap:6px;">
-                    <button onclick="withAccount(showPasteExtract)" style="background:none;border:1px solid var(--amber,#E07A2F);color:var(--amber,#E07A2F);border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;">📋 Paste</button>
                     <button onclick="showSavedCustomers('nj')" class="needs-account" style="background:none;border:1px solid var(--border);color:var(--muted);border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;">👤 Saved</button>
                 </div>
             </div>
@@ -996,9 +991,10 @@
             </details>
             <div class="form-actions sticky-actions">
                 <button onclick="goDashboard()" class="btn-secondary">Cancel</button>
-                <button onclick="withAccount(() => saveCustomerFromForm('nj'))" class="btn-secondary" style="flex:0.6;">💾 Save Customer</button>
                 <button onclick="createJob()" class="btn-primary">Next →</button>
             </div>
+            <!-- Save the customer without starting an estimate: a quiet link, not a third button beside Next -->
+            <button type="button" id="nj-save-customer" onclick="withAccount(() => saveCustomerFromForm('nj'))" style="display:block;margin:10px auto 0;background:none;border:none;color:var(--muted);font-size:13px;font-weight:600;text-decoration:underline;cursor:pointer;">Just save the customer for now</button>
             <!-- Optional sample data (Dec 2026): never added on its own -->
             <button type="button" id="nj-try-sample" onclick="trySampleData()" class="btn-secondary" style="width:100%;margin-top:12px;">Try with sample data</button>
             <div class="pre-account-only" style="text-align:center;font-size:13px;color:var(--muted);margin-top:12px;">Already have an account? <a href="#" onclick="event.preventDefault();goSignInFromStart()" style="color:var(--amber,#E07A2F);font-weight:700;">Sign in</a></div>
@@ -1125,7 +1121,8 @@
             <div style="font-size:13px;">Updates from TileIQ and support replies will appear here.</div>
         </div>
 
-        <div class="form-section-label" style="margin-top:20px;">💬 Support</div>
+        <div class="form-section-label" style="margin-top:20px;">💬 Support · chat with Kevin</div>
+        <div id="inbox-support-status" style="font-size:13px;color:var(--muted);margin:-4px 0 10px;"></div>
         <div id="inbox-support-thread" style="margin-bottom:150px;"></div>
     </div>
     <div class="form-card" style="position:sticky;bottom:64px;margin:0;border-radius:14px;box-shadow:0 -4px 14px rgba(0,0,0,.12);">
@@ -1291,6 +1288,7 @@
             <button id="stype-btn-wall"   onclick="rmSelectType('wall')"   class="stype-btn">🧱<br><span>Wall only</span></button>
             <button id="stype-btn-shower" onclick="rmSelectType('shower')" class="stype-btn">🚿<br><span>Shower</span></button>
         </div>
+        <div class="rm-pick-hint">Pick one to start. Its measurements appear here.</div>
 
         <!-- MEASUREMENTS -->
         <div id="rm-step-measurements" style="margin-bottom:8px;">
@@ -1313,6 +1311,8 @@
                 <input id="rm-r-height" type="number" step="0.01" placeholder="e.g. 2.4" oninput="rmCalc()" data-disto>
                 <input id="rm-r-height-ft" type="text" class="hidden" placeholder="e.g. 8' 0&quot;" oninput="rmFtInSync('rm-r-height')" data-ft-shadow="1">
             </div>
+            <button type="button" class="rm-wastage-line" data-wastage="rm-r-wwastage,rm-r-fwastage" onclick="rmShowWastage(this)"></button>
+            <div class="rm-wastage-edit hidden">
             <div class="field-row" style="margin-bottom:6px;">
                 <div class="field-group">
                     <label>Wall Wastage %</label>
@@ -1328,6 +1328,7 @@
                         <span style="color:var(--text-muted);font-size:13px;">%</span>
                     </div>
                 </div>
+            </div>
             </div>
         </div><!-- /measurements card -->
 
@@ -1728,14 +1729,6 @@
         <div id="rm-form-floor" class="measure-form hidden">
             <div class="form-section-label">Floor Measurements</div>
         <div class="form-card" style="margin-bottom:8px;">
-            <div class="field-group" style="margin-bottom:8px;">
-                <label style="color:var(--amber,#E07A2F);"><span class="arealabel" data-form="long">Total m²</span> <span style="font-weight:400;color:var(--text-muted);font-size:11px;">(enter if known — skips length × width)</span></label>
-                <div style="display:flex;gap:6px;align-items:center;">
-                    <input id="rm-f-area-direct" type="number" step="0.1" min="0" placeholder="e.g. 12.5" oninput="applyDirectArea('rm-f-area-direct','rm-f-length','rm-f-width')" style="flex:1;min-width:0;">
-                    <input id="rm-f-area-direct-ft2" type="text" class="hidden" placeholder="e.g. 134.5" oninput="rmAreaInSync('rm-f-area-direct')" style="flex:1;min-width:0;">
-                    <button type="button" class="disto-btn sketch-area-btn" data-sketch-area-target="rm-f-area-direct" style="font-size:11px;padding:7px 9px;white-space:nowrap;" title="Sketch the outline, then fire the laser (or type) each wall's length — handles irregular shapes and cutouts, no camera/AR needed">✏️ Sketch</button>
-                </div>
-            </div>
             <div class="field-row">
                 <div class="field-group">
                     <label>Length (<span class="dimunit">m</span>)</label>
@@ -1748,6 +1741,8 @@
                     <input id="rm-f-width-ft" type="text" class="hidden" placeholder="e.g. 7' 3&quot;" oninput="rmFtInSync('rm-f-width')" data-ft-shadow="1">
                 </div>
             </div>
+            <button type="button" class="rm-wastage-line" data-wastage="rm-f-wastage" onclick="rmShowWastage(this)"></button>
+            <div class="rm-wastage-edit hidden">
             <div class="field-group" style="margin-bottom:0;">
                 <label>Wastage %</label>
                 <div style="display:flex;align-items:center;gap:8px;">
@@ -1756,6 +1751,18 @@
                     <span id="rm-f-wastage-note" style="font-size:12px;color:var(--text-muted);"></span>
                 </div>
             </div>
+            </div>
+            <details class="rm-other-measure">
+                <summary>Other ways to measure<span>total m², sketch</span></summary>
+            <div class="field-group" style="margin:10px 0 0;">
+                <label style="color:var(--amber,#E07A2F);"><span class="arealabel" data-form="long">Total m²</span> <span style="font-weight:400;color:var(--text-muted);font-size:11px;">(enter if known — skips length × width)</span></label>
+                <div style="display:flex;gap:6px;align-items:center;">
+                    <input id="rm-f-area-direct" type="number" step="0.1" min="0" placeholder="e.g. 12.5" oninput="applyDirectArea('rm-f-area-direct','rm-f-length','rm-f-width')" style="flex:1;min-width:0;">
+                    <input id="rm-f-area-direct-ft2" type="text" class="hidden" placeholder="e.g. 134.5" oninput="rmAreaInSync('rm-f-area-direct')" style="flex:1;min-width:0;">
+                    <button type="button" class="disto-btn sketch-area-btn" data-sketch-area-target="rm-f-area-direct" style="font-size:11px;padding:7px 9px;white-space:nowrap;" title="Sketch the outline, then fire the laser (or type) each wall's length — handles irregular shapes and cutouts, no camera/AR needed">✏️ Sketch</button>
+                </div>
+            </div>
+            </details>
         </div>
 
         <!-- What's included (Dec 2026): the existing section buttons, under a heading, straight after the
@@ -2003,14 +2010,6 @@
         <!-- WALL ONLY -->
         <div id="rm-form-wall" class="measure-form hidden">
         <div class="form-card" style="margin-bottom:8px;">
-            <div class="field-group" style="margin-bottom:8px;">
-                <label style="color:var(--amber,#E07A2F);"><span class="arealabel" data-form="long">Total m²</span> <span style="font-weight:400;color:var(--text-muted);font-size:11px;">(enter if known — skips length × width)</span></label>
-                <div style="display:flex;gap:6px;align-items:center;">
-                    <input id="rm-w-area-direct" type="number" step="0.1" min="0" placeholder="e.g. 12.5" oninput="applyDirectArea('rm-w-area-direct','rm-w-width','rm-w-height')" style="flex:1;min-width:0;">
-                    <input id="rm-w-area-direct-ft2" type="text" class="hidden" placeholder="e.g. 134.5" oninput="rmAreaInSync('rm-w-area-direct')" style="flex:1;min-width:0;">
-                    <button type="button" class="disto-btn sketch-area-btn" data-sketch-area-target="rm-w-area-direct" style="font-size:11px;padding:7px 9px;white-space:nowrap;" title="Sketch the outline, then fire the laser (or type) each wall's length — handles irregular shapes and cutouts (e.g. a cupboard), no camera/AR needed">✏️ Sketch</button>
-                </div>
-            </div>
             <div class="field-row">
                 <div class="field-group">
                     <label>Width (<span class="dimunit">m</span>)</label>
@@ -2023,6 +2022,8 @@
                     <input id="rm-w-height-ft" type="text" class="hidden" placeholder="e.g. 8' 0&quot;" oninput="rmFtInSync('rm-w-height')" data-ft-shadow="1">
                 </div>
             </div>
+            <button type="button" class="rm-wastage-line" data-wastage="rm-w-wastage" onclick="rmShowWastage(this)"></button>
+            <div class="rm-wastage-edit hidden">
             <div class="field-group" style="margin-bottom:0;">
                 <label>Wastage %</label>
                 <div style="display:flex;align-items:center;gap:8px;">
@@ -2030,6 +2031,18 @@
                     <span style="color:var(--text-muted);font-size:13px;">%</span>
                 </div>
             </div>
+            </div>
+            <details class="rm-other-measure">
+                <summary>Other ways to measure<span>total m², sketch</span></summary>
+            <div class="field-group" style="margin:10px 0 0;">
+                <label style="color:var(--amber,#E07A2F);"><span class="arealabel" data-form="long">Total m²</span> <span style="font-weight:400;color:var(--text-muted);font-size:11px;">(enter if known — skips length × width)</span></label>
+                <div style="display:flex;gap:6px;align-items:center;">
+                    <input id="rm-w-area-direct" type="number" step="0.1" min="0" placeholder="e.g. 12.5" oninput="applyDirectArea('rm-w-area-direct','rm-w-width','rm-w-height')" style="flex:1;min-width:0;">
+                    <input id="rm-w-area-direct-ft2" type="text" class="hidden" placeholder="e.g. 134.5" oninput="rmAreaInSync('rm-w-area-direct')" style="flex:1;min-width:0;">
+                    <button type="button" class="disto-btn sketch-area-btn" data-sketch-area-target="rm-w-area-direct" style="font-size:11px;padding:7px 9px;white-space:nowrap;" title="Sketch the outline, then fire the laser (or type) each wall's length — handles irregular shapes and cutouts (e.g. a cupboard), no camera/AR needed">✏️ Sketch</button>
+                </div>
+            </div>
+            </details>
         </div>
 
         <!-- What's included (Dec 2026): the existing section buttons, under a heading, straight after the
@@ -2553,7 +2566,8 @@
     <div id="help-suggestions" style="padding:12px 16px;border-bottom:1px solid var(--border);flex-shrink:0;">
         <div style="font-size:11px;color:var(--text-muted);font-weight:600;margin-bottom:8px;text-transform:uppercase;letter-spacing:0.5px;">Quick questions</div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;">
-            <button id="help-guide-btn" onclick="StartHere.revisit()" class="help-chip" style="display:none;border-color:var(--amber);">🧭 Show the getting started guide</button>
+<span id="help-guide-chips" style="display:none;"></span>
+                        <button id="help-guide-btn" onclick="StartHere.revisit()" class="help-chip" style="display:none;border-color:var(--amber);">🧭 Show the getting started guide</button>
             <button onclick="helpAsk('How do I create a new estimate?')" class="help-chip">How do I create an estimate?</button>
             <button onclick="helpAsk('How do I add rooms to a job?')" class="help-chip">Adding rooms</button>
             <button onclick="helpAsk('How does wastage percentage work?')" class="help-chip">Wastage %</button>
@@ -2569,7 +2583,7 @@
     <div id="help-messages" style="flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px;">
         <div class="help-msg help-msg-bot">
             <div class="help-msg-bubble">
-                👋 Hi! I'm TileIQ Pro's assistant. Ask me anything about using the app — creating jobs, sending estimates, materials, pricing, settings, or anything else.
+                👋 Hi! I'm TileIQ's assistant. Ask me anything about using the app: estimates, jobs, materials, pricing, your free days or settings. Want a person? Tap <strong>Talk to Kevin</strong> below.
             </div>
         </div>
     </div>
@@ -2583,6 +2597,10 @@
                 style="flex:1;background:#1e293b;border:1px solid var(--border);border-radius:10px;color:#e2e8f0;padding:10px 14px;font-size:14px;resize:none;line-height:1.4;font-family:inherit;outline:none;max-height:120px;"></textarea>
             <button onclick="helpSend()" id="help-send-btn"
                 style="background:#f59e0b;color:#000;border:none;border-radius:10px;padding:10px 16px;font-size:20px;font-weight:700;cursor:pointer;flex-shrink:0;height:44px;">↑</button>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:8px;">
+            <span style="font-size:11px;color:var(--muted);">Answers come from AI and can be wrong. Please don't type customers' details.</span>
+            <button id="help-talk-kevin-btn" onclick="showTalkToKevin()" style="background:none;border:1px solid var(--amber);color:var(--amber);border-radius:99px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;flex-shrink:0;">💬 Talk to Kevin</button>
         </div>
     </div>
 </div>
@@ -3054,6 +3072,13 @@
 
         <!-- Legal -->
         <div style="padding:16px 0 8px;">
+            <div class="form-card" id="set-account-card" style="margin-bottom:12px;">
+                <div class="form-section-label">Account</div>
+                <div id="set-account-email" style="font-size:13px;color:var(--muted);margin-bottom:10px;"></div>
+                <button type="button" id="theme-toggle-settings" onclick="toggleTheme()" class="btn-secondary" style="width:100%;margin-bottom:8px;text-align:left;">🌙 Dark mode: off</button>
+                <button type="button" onclick="exportAllData()" class="btn-secondary" style="width:100%;margin-bottom:8px;text-align:left;">📤 Export my data</button>
+                <button type="button" id="set-sign-out" onclick="authSignOut()" class="btn-secondary" style="width:100%;text-align:left;">⎋ Sign out</button>
+            </div>
             <button onclick="deleteAccount()" style="width:100%;background:none;border:1px solid #ef4444;border-radius:10px;padding:13px;font-size:14px;color:#ef4444;cursor:pointer;text-align:left;display:flex;align-items:center;gap:10px;margin-bottom:8px;">
                 🗑 Delete Account
                 <span style="margin-left:auto;color:#ef4444;">›</span>
@@ -3107,11 +3132,30 @@
         <h2 id="quote-screen-title" class="header-title">Estimate</h2>
         <div style="display:flex;gap:6px;">
             <button onclick="previewQuote()" class="btn-secondary" style="padding:8px 14px;font-size:14px;">👁 Preview</button>
-            <button id="quote-send-btn" onclick="sendQuote()" class="btn-primary" style="padding:8px 14px;font-size:14px;">📤 Send</button>
+            <button id="quote-send-btn" onclick="sendQuote()" class="btn-primary" style="padding:8px 14px;font-size:14px;display:none;">📤 Send</button>
         </div>
     </div></header>
     <div class="page-body">
-        <div class="form-card" style="margin-bottom:14px;">
+        <!-- The estimate first: its total and one Send (updateQuoteSummary). Options fold underneath. -->
+        <div id="quote-summary" class="form-card" style="margin-bottom:12px;">
+            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;">
+                <div>
+                    <div id="quote-summary-label" style="font-size:12px;font-weight:700;color:var(--muted);letter-spacing:0.04em;text-transform:uppercase;">Estimate total</div>
+                    <div id="quote-summary-sub" style="font-size:12px;color:var(--muted);margin-top:2px;"></div>
+                </div>
+                <div id="quote-summary-total" style="font-size:26px;font-weight:800;color:var(--ink);"></div>
+            </div>
+        <!-- Until this estimate has been sent: one big Send button, always on screen (syncQuoteSendBar) -->
+        <div id="quote-send-bar" style="display:none;flex-direction:column;gap:6px;margin-top:12px;">
+            <button type="button" id="quote-send-big" onclick="sendQuote()" class="btn-primary" style="width:100%;padding:15px;font-size:17px;">📤 Send estimate</button>
+            <button type="button" onclick="goAddRoom()" style="background:none;border:none;color:var(--muted);font-size:13px;font-weight:600;padding:4px;cursor:pointer;">＋ Add another room first</button>
+        </div>
+        </div>
+        <details id="q-options" class="form-card" style="margin-bottom:14px;">
+            <summary style="cursor:pointer;font-weight:700;color:var(--ink);list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span>Options</span><span id="q-options-sum" style="font-size:12px;font-weight:600;color:var(--muted);text-align:right;"></span>
+            </summary>
+            <div style="margin-top:12px;">
             <div class="field-row">
                 <div class="field-group"><label>Apply <span class="taxlabel">VAT</span>?</label>
                     <select id="q-vat" onchange="renderQuote()"><option value="true">Yes – 20%</option><option value="false">No</option></select>
@@ -3128,9 +3172,8 @@
                     </select>
                 </div>
             </div>
-        </div>
-        <div id="quote-output" class="quote-preview-box"></div>
-        <div class="ai-section">
+            </div>
+        <div class="ai-section" style="margin-top:4px;">
             <div class="form-section-label">AI Description</div>
             <div class="field-row">
                 <div class="field-group"><label>Style</label>
@@ -3158,12 +3201,9 @@
                     style="width:100%;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:10px;font-size:14px;resize:vertical;line-height:1.5;"></textarea>
             </div>
         </div>
+        </details>
+        <div id="quote-output" class="quote-preview-box"></div>
         <div id="quote-status-bar" style="display:none;margin-bottom:10px;padding:12px 14px;border-radius:10px;text-align:center;font-weight:700;font-size:15px;"></div>
-        <!-- Until this estimate has been sent: one big Send button, always on screen (syncQuoteSendBar) -->
-        <div id="quote-send-bar" class="sticky-actions" style="display:none;flex-direction:column;gap:6px;margin-bottom:12px;">
-            <button type="button" id="quote-send-big" onclick="sendQuote()" class="btn-primary" style="width:100%;padding:15px;font-size:17px;">📤 Send estimate</button>
-            <button type="button" onclick="goAddRoom()" style="background:none;border:none;color:var(--muted);font-size:13px;font-weight:600;padding:4px;cursor:pointer;">＋ Add another room first</button>
-        </div>
         <button id="quote-convert-btn" onclick="convertToInvoice()" class="btn-secondary" style="width:100%;padding:14px;font-size:15px;margin-bottom:12px;">🧾 Convert to Invoice</button>
         <div id="invoice-status-bar" style="display:none;margin-bottom:12px;"></div>
         <div id="accounting-export-section" style="display:none;">

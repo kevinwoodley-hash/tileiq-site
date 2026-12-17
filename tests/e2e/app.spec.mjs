@@ -46,6 +46,8 @@ test.describe("Web app", () => {
     await expect(page.locator("#customers-list")).toContainText("Sarah Thompson");
 
     await page.locator("#screen-customers").getByRole("button", { name: "+ Job" }).first().click();
+    // A job's first room has no type picked until the tiler chooses one
+    await page.locator("#stype-btn-room").click();
     await page.locator("#rm-name").fill("Main Bathroom");
     await page.locator("#rm-r-length").fill("2.8");
     await page.locator("#rm-r-width").fill("2.2");
@@ -83,6 +85,8 @@ test.describe("Web app", () => {
     await page.locator("#ac-name").fill("Sarah Thompson");
     await page.locator("#screen-add-customer").getByRole("button", { name: "Save Customer" }).click();
     await page.locator("#screen-customers").getByRole("button", { name: "+ Job" }).first().click();
+    // A job's first room has no type picked until the tiler chooses one
+    await page.locator("#stype-btn-room").click();
     await page.locator("#rm-name").fill("Main Bathroom");
     await page.locator("#rm-r-length").fill("2.8");
     await page.locator("#rm-r-width").fill("2.2");
@@ -90,6 +94,8 @@ test.describe("Web app", () => {
     await page.locator("#screen-room").getByRole("button", { name: "Wall Prep" }).click();
     await page.locator("#rm-r-wtanking-a").check();
     await page.locator("#rm-r-wtanking-b").check();
+    await page.waitForTimeout(700);                                     // the jump's scroll settles
+    await page.locator("#screen-room").getByRole("button", { name: /More extras/ }).click();   // Floor Prep is under More extras
     await page.locator("#screen-room").getByRole("button", { name: "Floor Prep" }).click();
     await page.locator("#rm-r-membrane").check();
     await page.locator("#screen-room").getByRole("button", { name: "Save Room" }).click();
