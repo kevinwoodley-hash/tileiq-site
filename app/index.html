@@ -1311,6 +1311,7 @@
                 <input id="rm-r-height" type="number" step="0.01" placeholder="e.g. 2.4" oninput="rmCalc()" data-disto>
                 <input id="rm-r-height-ft" type="text" class="hidden" placeholder="e.g. 8' 0&quot;" oninput="rmFtInSync('rm-r-height')" data-ft-shadow="1">
             </div>
+            <div class="rm-laser-hint">Odd-shaped floor? Pick <b>Floor only</b> or <b>Walls only</b> above to sketch the shape.</div>
             <button type="button" class="rm-wastage-line" data-wastage="rm-r-wwastage,rm-r-fwastage" onclick="rmShowWastage(this)"></button>
             <div class="rm-wastage-edit hidden">
             <div class="field-row" style="margin-bottom:6px;">
@@ -1727,8 +1728,16 @@
 
         <!-- FLOOR ONLY -->
         <div id="rm-form-floor" class="measure-form hidden">
-            <div class="form-section-label">Floor Measurements</div>
+            <div class="form-section-label">How do you want to measure?</div>
         <div class="form-card" style="margin-bottom:8px;">
+            <!-- How to measure (Dec 2026): pick a method; only its boxes show. Switching keeps what was typed
+                 for the other methods, so switching back brings it back (rmSetMeasureMethod). -->
+            <div class="rm-methods" id="rm-f-methods" role="group" aria-label="How do you want to measure?">
+                <button type="button" class="rm-method" data-method="lw" onclick="rmSetMeasureMethod('f','lw', true)"><span class="rm-method-ico">▭</span><span class="rm-method-name">Length × Width</span><span class="rm-method-sub">Rectangular floor</span></button>
+                <button type="button" class="rm-method" data-method="area" onclick="rmSetMeasureMethod('f','area', true)"><span class="rm-method-ico">m²</span><span class="rm-method-name">Total m²</span><span class="rm-method-sub">If you know the area</span></button>
+                <button type="button" class="rm-method" data-method="sketch" onclick="rmSetMeasureMethod('f','sketch', true)"><span class="rm-method-ico">✏️</span><span class="rm-method-name">Sketch your floor</span><span class="rm-method-sub">L-shapes and odd shapes</span></button>
+            </div>
+            <div class="rm-method-block" data-method="lw">
             <div class="field-row">
                 <div class="field-group">
                     <label>Length (<span class="dimunit">m</span>)</label>
@@ -1741,6 +1750,22 @@
                     <input id="rm-f-width-ft" type="text" class="hidden" placeholder="e.g. 7' 3&quot;" oninput="rmFtInSync('rm-f-width')" data-ft-shadow="1">
                 </div>
             </div>
+                <div class="rm-laser-hint">Got a Leica laser? Connect it with <b>📏 Laser</b> at the top, tap a box and measure.</div>
+            </div>
+            <div class="rm-method-block hidden" data-method="area">
+            <div class="field-group" style="margin:0;">
+                <label style="color:var(--amber,#E07A2F);"><span class="arealabel" data-form="long">Total m²</span></label>
+                <div style="display:flex;gap:6px;align-items:center;">
+                    <input id="rm-f-area-direct" type="number" step="0.1" min="0" placeholder="e.g. 12.5" oninput="applyDirectArea('rm-f-area-direct','rm-f-length','rm-f-width')" style="flex:1;min-width:0;">
+                    <input id="rm-f-area-direct-ft2" type="text" class="hidden" placeholder="e.g. 134.5" oninput="rmAreaInSync('rm-f-area-direct')" style="flex:1;min-width:0;">
+                </div>
+            </div>
+            </div>
+            <div class="rm-method-block hidden" data-method="sketch">
+                <div class="rm-sketch-result" id="rm-f-sketch-result"></div>
+                <button type="button" class="sketch-area-btn rm-sketch-go" data-sketch-area-target="rm-f-area-direct">✏️ <span>Draw the floor shape</span></button>
+                <div class="rm-laser-hint">Tap each corner, then type or laser each side. Cupboards and other cut-outs can be taken off.</div>
+            </div>
             <button type="button" class="rm-wastage-line" data-wastage="rm-f-wastage" onclick="rmShowWastage(this)"></button>
             <div class="rm-wastage-edit hidden">
             <div class="field-group" style="margin-bottom:0;">
@@ -1752,17 +1777,6 @@
                 </div>
             </div>
             </div>
-            <details class="rm-other-measure">
-                <summary>Other ways to measure<span>total m², sketch</span></summary>
-            <div class="field-group" style="margin:10px 0 0;">
-                <label style="color:var(--amber,#E07A2F);"><span class="arealabel" data-form="long">Total m²</span> <span style="font-weight:400;color:var(--text-muted);font-size:11px;">(enter if known — skips length × width)</span></label>
-                <div style="display:flex;gap:6px;align-items:center;">
-                    <input id="rm-f-area-direct" type="number" step="0.1" min="0" placeholder="e.g. 12.5" oninput="applyDirectArea('rm-f-area-direct','rm-f-length','rm-f-width')" style="flex:1;min-width:0;">
-                    <input id="rm-f-area-direct-ft2" type="text" class="hidden" placeholder="e.g. 134.5" oninput="rmAreaInSync('rm-f-area-direct')" style="flex:1;min-width:0;">
-                    <button type="button" class="disto-btn sketch-area-btn" data-sketch-area-target="rm-f-area-direct" style="font-size:11px;padding:7px 9px;white-space:nowrap;" title="Sketch the outline, then fire the laser (or type) each wall's length — handles irregular shapes and cutouts, no camera/AR needed">✏️ Sketch</button>
-                </div>
-            </div>
-            </details>
         </div>
 
         <!-- What's included (Dec 2026): the existing section buttons, under a heading, straight after the
@@ -2010,6 +2024,14 @@
         <!-- WALL ONLY -->
         <div id="rm-form-wall" class="measure-form hidden">
         <div class="form-card" style="margin-bottom:8px;">
+            <!-- How to measure (Dec 2026): pick a method; only its boxes show. Switching keeps what was typed
+                 for the other methods, so switching back brings it back (rmSetMeasureMethod). -->
+            <div class="rm-methods" id="rm-w-methods" role="group" aria-label="How do you want to measure?">
+                <button type="button" class="rm-method" data-method="lw" onclick="rmSetMeasureMethod('w','lw', true)"><span class="rm-method-ico">▭</span><span class="rm-method-name">Width × Height</span><span class="rm-method-sub">Rectangular wall</span></button>
+                <button type="button" class="rm-method" data-method="area" onclick="rmSetMeasureMethod('w','area', true)"><span class="rm-method-ico">m²</span><span class="rm-method-name">Total m²</span><span class="rm-method-sub">If you know the area</span></button>
+                <button type="button" class="rm-method" data-method="sketch" onclick="rmSetMeasureMethod('w','sketch', true)"><span class="rm-method-ico">✏️</span><span class="rm-method-name">Sketch the wall</span><span class="rm-method-sub">Sloped or odd shapes</span></button>
+            </div>
+            <div class="rm-method-block" data-method="lw">
             <div class="field-row">
                 <div class="field-group">
                     <label>Width (<span class="dimunit">m</span>)</label>
@@ -2022,6 +2044,22 @@
                     <input id="rm-w-height-ft" type="text" class="hidden" placeholder="e.g. 8' 0&quot;" oninput="rmFtInSync('rm-w-height')" data-ft-shadow="1">
                 </div>
             </div>
+                <div class="rm-laser-hint">Got a Leica laser? Connect it with <b>📏 Laser</b> at the top, tap a box and measure.</div>
+            </div>
+            <div class="rm-method-block hidden" data-method="area">
+            <div class="field-group" style="margin:0;">
+                <label style="color:var(--amber,#E07A2F);"><span class="arealabel" data-form="long">Total m²</span></label>
+                <div style="display:flex;gap:6px;align-items:center;">
+                    <input id="rm-w-area-direct" type="number" step="0.1" min="0" placeholder="e.g. 12.5" oninput="applyDirectArea('rm-w-area-direct','rm-w-width','rm-w-height')" style="flex:1;min-width:0;">
+                    <input id="rm-w-area-direct-ft2" type="text" class="hidden" placeholder="e.g. 134.5" oninput="rmAreaInSync('rm-w-area-direct')" style="flex:1;min-width:0;">
+                </div>
+            </div>
+            </div>
+            <div class="rm-method-block hidden" data-method="sketch">
+                <div class="rm-sketch-result" id="rm-w-sketch-result"></div>
+                <button type="button" class="sketch-area-btn rm-sketch-go" data-sketch-area-target="rm-w-area-direct">✏️ <span>Draw the wall shape</span></button>
+                <div class="rm-laser-hint">Tap each corner, then type or laser each side. Cupboards and other cut-outs can be taken off.</div>
+            </div>
             <button type="button" class="rm-wastage-line" data-wastage="rm-w-wastage" onclick="rmShowWastage(this)"></button>
             <div class="rm-wastage-edit hidden">
             <div class="field-group" style="margin-bottom:0;">
@@ -2032,17 +2070,6 @@
                 </div>
             </div>
             </div>
-            <details class="rm-other-measure">
-                <summary>Other ways to measure<span>total m², sketch</span></summary>
-            <div class="field-group" style="margin:10px 0 0;">
-                <label style="color:var(--amber,#E07A2F);"><span class="arealabel" data-form="long">Total m²</span> <span style="font-weight:400;color:var(--text-muted);font-size:11px;">(enter if known — skips length × width)</span></label>
-                <div style="display:flex;gap:6px;align-items:center;">
-                    <input id="rm-w-area-direct" type="number" step="0.1" min="0" placeholder="e.g. 12.5" oninput="applyDirectArea('rm-w-area-direct','rm-w-width','rm-w-height')" style="flex:1;min-width:0;">
-                    <input id="rm-w-area-direct-ft2" type="text" class="hidden" placeholder="e.g. 134.5" oninput="rmAreaInSync('rm-w-area-direct')" style="flex:1;min-width:0;">
-                    <button type="button" class="disto-btn sketch-area-btn" data-sketch-area-target="rm-w-area-direct" style="font-size:11px;padding:7px 9px;white-space:nowrap;" title="Sketch the outline, then fire the laser (or type) each wall's length — handles irregular shapes and cutouts (e.g. a cupboard), no camera/AR needed">✏️ Sketch</button>
-                </div>
-            </div>
-            </details>
         </div>
 
         <!-- What's included (Dec 2026): the existing section buttons, under a heading, straight after the

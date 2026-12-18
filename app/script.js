@@ -4309,6 +4309,10 @@ async function loadUserData() {
 
         open(targetFieldId) {
             this.targetFieldId = targetFieldId;
+            try {
+                const pre = Object.keys(RM_MEASURE).find(k => RM_MEASURE[k].area === targetFieldId);
+                if (pre && rmMeasureMethod[pre] !== "sketch") rmSetMeasureMethod(pre, "sketch", true, { noOpen: true });
+            } catch (_) {}
             this.outer = null;
             this.cutouts = [];
             this.current = { points: [], closed: false, edgeLengths: [], isCutout: false };
@@ -4520,6 +4524,7 @@ async function loadUserData() {
             target.value = outerM2.toFixed(2);
             // Fires the field's own oninput handler (applyDirectArea), same as AR/typing.
             target.dispatchEvent(new Event('input', { bubbles: true }));
+            try { rmMeasureSketched(this.targetFieldId); } catch (_) {}
 
             // Same Deductions-panel treatment as AR cutouts — visible, editable, removable
             // line items rather than a silently pre-subtracted net number.
@@ -11088,12 +11093,14 @@ function restoreRoomInputs(room) {
     } else if (currentSurfType === "floor" && floors.length) {
         // Same fix as rRealDims above — a genuinely square floor shouldn't be
         // treated as fake/derived just because length equals width.
-        const fRealDims = (floors[0].length||0) > 0 && (floors[0].width||0) > 0;
+        const fRealDims = (floors[0].length||0) > 0 && (floors[0].width||0) > 0 && !["area", "sketch"].includes(floors[0].measuredBy);
         if (fRealDims) {
             set("rm-f-length", floors[0].length);
             set("rm-f-width",  floors[0].width);
         } else if ((floors[0].area||0) > 0) {
             set("rm-f-area-direct", floors[0].area);
+            const el = document.getElementById("rm-f-area-direct");
+            if (el) { if (floors[0].measuredBy === "sketch") el.dataset.sketched = "1"; else delete el.dataset.sketched; }
         }
         if (floors[0].wastage !== undefined) set("rm-f-wastage", floors[0].wastage);
         set("rm-f-tilew",  floors[0].tileW);
@@ -11118,12 +11125,14 @@ function restoreRoomInputs(room) {
     } else if (currentSurfType === "wall" && walls.length) {
         // Same fix again — a wall exactly as tall as it is wide shouldn't be
         // treated as fake/derived either.
-        const wRealDims = (walls[0].width||0) > 0 && (walls[0].height||0) > 0;
+        const wRealDims = (walls[0].width||0) > 0 && (walls[0].height||0) > 0 && !["area", "sketch"].includes(walls[0].measuredBy);
         if (wRealDims) {
             set("rm-w-width",  walls[0].width);
             set("rm-w-height", walls[0].height);
         } else if ((walls[0].area||0) > 0) {
             set("rm-w-area-direct", walls[0].area);
+            const el = document.getElementById("rm-w-area-direct");
+            if (el) { if (walls[0].measuredBy === "sketch") el.dataset.sketched = "1"; else delete el.dataset.sketched; }
         }
         set("rm-w-tilew",  walls[0].tileW);
         set("rm-w-tileh",  walls[0].tileH);
@@ -12101,6 +12110,7 @@ function buildSurfaces() {
         const fTrayD     = fTray ? (parseFloat(document.getElementById("rm-f-tray-d")?.value) || 0) : 0;
         const fTanking = cb("rm-f-tanking") || (fWetRoom && cb("rm-f-wetroom-tanking"));
         return [{ type:"floor", label: fWetRoom ? "Wet Room Floor" : "Floor", length:L||Math.sqrt(fAreaActual), width:W||Math.sqrt(fAreaActual),
+            measuredBy: rmMeasuredBy("f", L > 0 && W > 0),   // how it was measured, so editing reopens the same way (not used in any price)
             tileCostOverride: fTileCost,
             wastage: isNaN(fWastage) ? 10 : fWastage,
             tileW:   g("rm-f-tilew") || 600,
@@ -12138,6 +12148,7 @@ function buildSurfaces() {
         return [{ type:"wall", label:"Wall",
             tileCostOverride: wTileCost,
             width:W||Math.sqrt(wAreaActual), height:H||Math.sqrt(wAreaActual),
+            measuredBy: rmMeasuredBy("w", W > 0 && H > 0),
             wastage: isNaN(wWastage) ? 12 : wWastage,
             tileW:   g("rm-w-tilew") || 300,
             tileH:   g("rm-w-tileh") || 600,
@@ -13235,6 +13246,95 @@ function toggleUfhPanel(mode) {
 }
 
 // Wastage shows as one line ("Wastage 10% · change") and opens its box(es) on tap. Same boxes, same values.
+// How to measure a floor or wall (Dec 2026): Length × Width (Width × Height), Total m² or Sketch.
+// The maths is unchanged: length × width wins when both boxes are filled, otherwise the total m²
+// box is used (a sketch fills that box). So switching method puts the other method's numbers to one
+// side (rmMeasureStash) and brings them back when the tiler switches back; nothing typed is lost.
+const RM_MEASURE = {
+    f: { dims: ["rm-f-length", "rm-f-width"], area: "rm-f-area-direct", what: "floor", lw: "length × width" },
+    w: { dims: ["rm-w-width", "rm-w-height"], area: "rm-w-area-direct", what: "wall", lw: "width × height" },
+};
+let rmMeasureMethod = { f: "lw", w: "lw" };
+let rmMeasureStash = {};
+function rmShadowIds(id) { return [id, id + "-ft", id + "-ft2"].filter(x => document.getElementById(x)); }
+function rmStashFields(ids) {
+    ids.flatMap(rmShadowIds).forEach(id => { const el = document.getElementById(id); if (el && el.value !== "") { rmMeasureStash[id] = el.value; el.value = ""; } });
+}
+function rmUnstashFields(ids) {
+    ids.flatMap(rmShadowIds).forEach(id => { const el = document.getElementById(id); if (el && el.value === "" && rmMeasureStash[id] !== undefined) el.value = rmMeasureStash[id]; delete rmMeasureStash[id]; });
+}
+function rmSetMeasureMethod(pre, m, user, opts = {}) {
+    const c = RM_MEASURE[pre];
+    if (!c) return;
+    const prev = rmMeasureMethod[pre];
+    if (user && prev !== m) {
+        if (prev === "lw") { rmStashFields(c.dims); rmUnstashFields([c.area]); }
+        else if (m === "lw") { rmStashFields([c.area]); rmUnstashFields(c.dims); }
+        try { TQA.track("measure_method", { method: m, surface: c.what }); } catch (_) {}
+    }
+    rmMeasureMethod[pre] = m;
+    rmRenderMeasureMethod(pre);
+    if (user) rmCalc();
+    const area = parseFloat(document.getElementById(c.area)?.value) || 0;
+    if (user && m === "sketch" && !area && !opts.noOpen) window.ShapeSketch?.open(c.area);
+}
+function rmRenderMeasureMethod(pre) {
+    const c = RM_MEASURE[pre];
+    const wrap = document.getElementById(`rm-${pre}-methods`);
+    if (!c || !wrap) return;
+    const m = rmMeasureMethod[pre];
+    wrap.querySelectorAll(".rm-method").forEach(b => { const on = b.dataset.method === m; b.classList.toggle("rm-method-on", on); b.setAttribute("aria-pressed", on); });
+    const card = wrap.parentElement;
+    card.querySelectorAll(":scope > .rm-method-block").forEach(b => b.classList.toggle("hidden", b.dataset.method !== m));
+    const areaEl = document.getElementById(c.area);
+    const area = parseFloat(areaEl?.value) || 0;
+    const res = document.getElementById(`rm-${pre}-sketch-result`);
+    if (res) res.innerHTML = area > 0 ? `<b>${area.toFixed(2)} m²</b> ${areaEl.dataset.sketched ? "from your sketch" : "so far"}` : "";
+    const go = card.querySelector(".rm-sketch-go span");
+    if (go) go.textContent = area > 0 ? "Redraw the shape" : `Draw the ${c.what} shape`;
+    // Say where the other method's numbers went, so nothing seems lost
+    let kept = card.querySelector(".rm-method-kept");
+    const keptIds = m === "lw" ? [c.area] : c.dims;
+    const has = keptIds.some(id => rmMeasureStash[id] !== undefined);
+    if (has && !kept) { kept = document.createElement("div"); kept.className = "rm-method-kept"; wrap.after(kept); }
+    if (kept) {
+        kept.style.display = has ? "" : "none";
+        if (has) kept.textContent = m === "lw" ? `Your total m² (${rmMeasureStash[c.area]}) is kept. Tap Total m² or Sketch to use it again.`
+            : `Your ${c.lw} (${c.dims.map(id => rmMeasureStash[id] || "?").join(" × ")}) is kept. Tap ${pre === "f" ? "Length × Width" : "Width × Height"} to use it again.`;
+    }
+}
+// Opening a form (new room, editing one, an enquiry): pick the method its numbers were entered with
+function rmDetectMeasureMethods() {
+    rmMeasureStash = {};
+    Object.entries(RM_MEASURE).forEach(([pre, c]) => {
+        const area = parseFloat(document.getElementById(c.area)?.value) || 0;
+        const dims = c.dims.every(id => parseFloat(document.getElementById(id)?.value) > 0);
+        const areaEl = document.getElementById(c.area);
+        if (!area && areaEl) delete areaEl.dataset.sketched;
+        rmMeasureMethod[pre] = (area > 0 && !dims) ? (areaEl?.dataset.sketched ? "sketch" : "area") : "lw";
+        rmRenderMeasureMethod(pre);
+    });
+}
+// What a saved floor or wall records about how it was measured (editing reopens that method)
+function rmMeasuredBy(pre, hasDims) {
+    if (hasDims) return "lw";
+    return document.getElementById(RM_MEASURE[pre].area)?.dataset.sketched ? "sketch" : "area";
+}
+// A sketch has filled the total m² box: show it under Sketch
+function rmMeasureSketched(targetId) {
+    const pre = Object.keys(RM_MEASURE).find(k => RM_MEASURE[k].area === targetId);
+    const el = document.getElementById(targetId);
+    if (!pre || !el) return;
+    el.dataset.sketched = "1";
+    rmMeasureMethod[pre] = "sketch";
+    rmRenderMeasureMethod(pre);
+}
+document.addEventListener("input", e => {
+    const id = e.target?.id;
+    const pre = Object.keys(RM_MEASURE).find(k => RM_MEASURE[k].area === id);
+    if (pre && e.isTrusted) { delete e.target.dataset.sketched; rmRenderMeasureMethod(pre); }
+});
+
 function renderWastageLines() {
     document.querySelectorAll("#screen-room .rm-wastage-line").forEach(btn => {
         const ids = (btn.dataset.wastage || "").split(",");
@@ -13251,10 +13351,8 @@ function rmShowWastage(btn) {
 function rmResetWastageLines() {
     document.querySelectorAll("#screen-room .rm-wastage-line").forEach(b => b.classList.remove("hidden"));
     document.querySelectorAll("#screen-room .rm-wastage-edit").forEach(e => e.classList.add("hidden"));
-    document.querySelectorAll("#screen-room details.rm-other-measure").forEach(d => {
-        d.open = !!d.querySelector('input[id$="area-direct"]')?.value;
-    });
     renderWastageLines();
+    try { rmDetectMeasureMethods(); } catch (_) {}
 }
 // A tiler's first room: nothing is picked until they choose what they're tiling
 let rmTypeChosen = true;
