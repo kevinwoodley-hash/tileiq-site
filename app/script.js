@@ -15966,7 +15966,7 @@ function renderQuote() {
             ${j.email ? `<br>${esc(j.email)}` : ""}
         </div>
 
-        ${j.description ? `<div class="quote-description">${esc(j.description)}</div>` : `<div class="quote-description" style="color:#64748b;font-style:italic;">No description — add one below.</div>`}
+        ${j.description ? `<div class="quote-description">${esc(j.description)}</div>` : `<div class="quote-description" style="color:#64748b;font-style:italic;">No description yet. Add one above Send estimate.</div>`}
 
         ${hideBreakdown ? "" : `
         <table class="quote-table">
@@ -16030,7 +16030,7 @@ function renderQuote() {
         if (el) el.innerHTML = `<div style="padding:20px;color:red;font-size:13px;">Estimate error: ${e.message}</div>`;
         console.error("renderQuote error:", e);
     }
-    try { updateQuoteSummary(); } catch (_) {}
+    try { updateQuoteSummary(); renderAiGenerateButton(); } catch (_) {}
 }
 
 /* ─── AI CORE ─── */
@@ -16331,49 +16331,101 @@ async function callAnthropicAI(prompt) {
 }
 
 /* ─── Quote AI Description ─── */
+// The facts the AI description may use: the job, each room's measured areas and tiles, and only the
+// work the tiler has chosen (prep, heating, tray, tanking, sealant, trim, niches, extra work lines).
+// Nothing else is passed, and the prompt says to mention nothing that isn't listed.
+function aiJobFacts(j) {
+    const lines = [];
+    const job = [];
+    if (j.customerName) job.push(`Customer: ${j.customerName}`);
+    if (j.address) job.push(`Address: ${j.address}${j.city ? ", " + j.city : ""}`);
+    const notes = (j.descriptionByAI ? (j.aiNotes || "") : (j.description || "")).trim();
+    if (notes) job.push(`Tiler's own notes about the job: ${notes}`);
+    lines.push(...job);
+    const supply = { customer: "the customer is supplying the tiles", contractor: "the tiler is supplying the tiles" };
+    (j.rooms || []).forEach((r, n) => {
+        const tileType = (TILE_TYPE_LABELS[r.tileType] || r.tileType || "ceramic").toLowerCase();
+        const parts = [];
+        (r.surfaces || []).forEach(s => {
+            const t = (TILE_TYPE_LABELS[s.tileType] || s.tileType || tileType).toLowerCase();
+            const work = [];
+            if (s.cementBoard) work.push("tile backer (cement) board");
+            if (s.membrane) work.push("decoupling membrane");
+            if (s.levelling) work.push("self-levelling compound");
+            if (s.tanking) work.push("tanking (waterproofing)");
+            if (s.primer) work.push("priming");
+            if (s.ufh) work.push("underfloor heating");
+            if (s.wetRoomTray) work.push("a wet room tray");
+            if (s.stone) work.push("natural stone");
+            if (s.sealer) work.push("stone sealing");
+            parts.push(`  - ${s.label}: ${fmtArea(s.area)}${areaUnit()}, ${s.tileW}×${s.tileH}mm ${t} tiles${work.length ? "; " + work.join(", ") : ""}`);
+        });
+        const extras = [];
+        if (r.ufh && !(r.surfaces || []).some(s => s.ufh)) extras.push("underfloor heating");
+        if (r.sealantEnabled !== false && r.sealantEnabled !== "false") extras.push("silicone sealant");
+        if (parseFloat(r.trimLengths) > 0) extras.push(`tile trim (${r.trimLengths} lengths)`);
+        if ((r.niches || []).length) extras.push(`${r.niches.length} niche${r.niches.length === 1 ? "" : "s"}`);
+        (r.extraWorkItems || []).filter(e => (e.desc || "").trim()).forEach(e => extras.push(`extra work: ${e.desc.trim()}`));
+        if (r.tileSupply && supply[r.tileSupply]) extras.push(supply[r.tileSupply]);
+        lines.push(`Room ${n + 1}: ${r.name || "Room"}`);
+        lines.push(...parts);
+        if (extras.length) lines.push(`  Also in this room: ${extras.join(", ")}`);
+    });
+    return lines.join("\n");
+}
+// Write it with AI ↔ Write it again, depending on whether there's a description yet
+function renderAiGenerateButton() {
+    const btn = document.getElementById("ai-generate-btn");
+    const ta = document.getElementById("quote-desc-edit");
+    if (!btn || btn.disabled) return;
+    btn.textContent = (ta && ta.value.trim()) ? "↻ Write it again with AI" : "✨ Write it with AI";
+}
+
 async function generateAI() {
     TQA.feature("ai_quote_text");
     const j     = getJob();
     const style = document.getElementById("ai-style").value;
     const box   = document.getElementById("ai-box");
+    const btn   = document.getElementById("ai-generate-btn");
+    if (!j || !(j.rooms || []).length) { box.innerHTML = `<div class="ai-result">Add a room first, then TileIQ can describe the work.</div>`; return; }
 
     const styleGuides = {
         professional: "Write a concise, professional scope-of-works paragraph suitable for a formal estimate document.",
-        labour:       "Focus on the skill and craftsmanship involved: surface prep, setting out, fixing methods, grouting, finishing.",
-        materials:    "Focus on the materials being used: tile specifications, adhesive type, grout, prep materials.",
-        fixing:       "Describe the fixing method in detail: adhesive type, notch trowel size, back-buttering where required, joint size.",
-        subfloor:     "Focus on subfloor preparation: levelling, cement board, membrane, any structural concerns.",
+        labour:       "Focus on the skill and care in the work listed: preparation, setting out, fixing, grouting and finishing.",
+        materials:    "Focus on the materials listed: the tiles and the preparation products named below.",
+        fixing:       "Describe how the listed tiles will be fixed, in general terms (adhesive, setting out, joints), without inventing specifications.",
+        subfloor:     "Focus on the preparation work listed below. If none is listed, describe the tiling only.",
         sales:        "Write in a friendly, reassuring tone for a homeowner — avoid jargon, emphasise quality and tidiness."
     };
 
-    const roomSummary = (j.rooms || []).map(r => {
-        const tileType = TILE_TYPE_LABELS[r.tileType] || r.tileType || "Ceramic";
-        const surfaces = (r.surfaces || []).map(s =>
-            `${s.label} (${fmtArea(s.area)}${areaUnit()}, ${s.tileW}×${s.tileH}mm ${tileType.toLowerCase()} tile)`
-        ).join(", ");
-        return `${r.name}: ${surfaces}`;
-    }).join("\n");
-
-    const prompt = `You are writing a description for a professional tiling estimate.
-Customer: ${j.customerName || "Customer"}${j.address ? `\nAddress: ${j.address}${j.city ? ", " + j.city : ""}` : ""}
-Rooms:\n${roomSummary}
+    const prompt = `You are writing the description of the work for a professional tiling estimate.
+Here is everything known about the job:
+${aiJobFacts(j)}
 
 ${styleGuides[style] || styleGuides.professional}
-Write 2–4 sentences. No bullet points. Do not mention prices.
-IMPORTANT: Always refer to the tile type correctly as given (e.g. porcelain, natural stone, mosaic) — never just say "ceramic tiles" unless the tile type is actually ceramic.`;
+Write 2–4 sentences. No bullet points. Do not mention prices or totals.
+Only describe work that appears above. Do not add, suggest or imply any other service, product or work (for example removal of old tiles, plastering, plumbing, electrics, sealing or levelling) unless it is listed above.
+Always refer to the tile type exactly as given (e.g. porcelain, natural stone, mosaic) — never just say "ceramic tiles" unless the tile type is ceramic.`;
 
-    box.innerHTML = `<div class="ai-loading">✨ Generating…</div>`;
+    box.innerHTML = `<div class="ai-loading">✨ Writing the description…</div>`;
+    if (btn) { btn.disabled = true; btn.textContent = "✨ Writing…"; }
 
     try {
         const text = await callAnthropicAI(prompt);
         box.innerHTML = "";
-        // Put generated text into the editable textarea
+        // Put generated text into the editable box: the tiler can change any of it
         const ta = document.getElementById("quote-desc-edit");
         if (ta) { ta.value = text; }
         const j2 = getJob();
-        if (j2) { j2.description = text; saveAll(); renderQuote(); }
+        if (j2) {
+            if (!j2.descriptionByAI) j2.aiNotes = (j2.description || "").trim();   // keep their own notes for next time
+            j2.description = text; j2.descriptionByAI = true; saveAll(); renderQuote();
+        }
     } catch (e) {
-        box.innerHTML = `<div class="ai-result" style="color:var(--red);">Error: ${esc(e.message)}</div>`;
+        box.innerHTML = `<div class="ai-result" style="color:var(--red);">Couldn't write it just now: ${esc(e.message)}. You can type your own.</div>`;
+    } finally {
+        if (btn) btn.disabled = false;
+        renderAiGenerateButton();
     }
 }
 
@@ -16382,8 +16434,10 @@ function saveQuoteDesc() {
     const ta = document.getElementById("quote-desc-edit");
     if (!j || !ta) return;
     j.description = ta.value;
+    j.descriptionByAI = false;   // the tiler's words now
     saveAll();
     renderQuote();
+    renderAiGenerateButton();
 }
 
 function clearQuoteDesc() {
@@ -16392,8 +16446,10 @@ function clearQuoteDesc() {
     if (!j || !ta) return;
     ta.value = "";
     j.description = "";
+    j.descriptionByAI = false;
     saveAll();
     renderQuote();
+    renderAiGenerateButton();
 }
 
 function copyAIText(btn) {

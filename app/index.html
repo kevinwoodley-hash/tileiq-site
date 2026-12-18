@@ -3173,6 +3173,25 @@
                 <div id="quote-summary-total" style="font-size:26px;font-weight:800;color:var(--ink);"></div>
             </div>
         <!-- Until this estimate has been sent: one big Send button, always on screen (syncQuoteSendBar) -->
+        <!-- Description of the work (Dec 2026): just before Send, so every tiler sees TileIQ can write it.
+             Optional; type your own, or AI writes it from the rooms and the work chosen (generateAI). -->
+        <div id="ai-desc-card" class="ai-section ai-desc-card">
+            <div class="ai-desc-head"><span>Description of the work</span><span class="ai-desc-opt">Optional</span></div>
+            <textarea id="quote-desc-edit" rows="3" placeholder="Type your own, or tap the button and TileIQ writes it from your rooms and the work you've chosen." oninput="saveQuoteDesc()"></textarea>
+            <div class="ai-desc-actions">
+                <button type="button" id="ai-generate-btn" onclick="generateAI()" class="ai-generate-btn">✨ Write it with AI</button>
+                <select id="ai-style" aria-label="Writing style" class="ai-style-select">
+                        <option value="professional">Professional</option>
+                        <option value="labour">Labour Focused</option>
+                        <option value="materials">Materials</option>
+                        <option value="fixing">Fixing Method</option>
+                        <option value="subfloor">Subfloor Prep</option>
+                        <option value="sales">Customer Friendly</option>
+                    </select>
+            </div>
+            <div id="ai-box"></div>
+            <div class="ai-desc-foot"><span>Uses only your rooms, measurements and the work you've chosen. Read it through before sending.</span><button type="button" onclick="clearQuoteDesc()" class="ai-desc-clear">Clear</button></div>
+        </div>
         <div id="quote-send-bar" style="display:none;flex-direction:column;gap:6px;margin-top:12px;">
             <button type="button" id="quote-send-big" onclick="sendQuote()" class="btn-primary" style="width:100%;padding:15px;font-size:17px;">📤 Send estimate</button>
             <button type="button" onclick="goAddRoom()" style="background:none;border:none;color:var(--muted);font-size:13px;font-weight:600;padding:4px;cursor:pointer;">＋ Add another room first</button>
@@ -3200,34 +3219,6 @@
                 </div>
             </div>
             </div>
-        <div class="ai-section" style="margin-top:4px;">
-            <div class="form-section-label">AI Description</div>
-            <div class="field-row">
-                <div class="field-group"><label>Style</label>
-                    <select id="ai-style">
-                        <option value="professional">Professional</option>
-                        <option value="labour">Labour Focused</option>
-                        <option value="materials">Materials</option>
-                        <option value="fixing">Fixing Method</option>
-                        <option value="subfloor">Subfloor Prep</option>
-                        <option value="sales">Customer Friendly</option>
-                    </select>
-                </div>
-                <div class="field-group" style="display:flex;align-items:flex-end;">
-                    <button onclick="generateAI()" class="btn-primary" style="width:100%">✨ Generate</button>
-                </div>
-            </div>
-            <div id="ai-box"></div>
-            <div class="field-group" style="margin-top:10px;">
-                <label style="display:flex;justify-content:space-between;align-items:center;">
-                    <span>Estimate Description</span>
-                    <button onclick="clearQuoteDesc()" style="background:none;border:none;color:#64748b;font-size:12px;cursor:pointer;">✕ Clear</button>
-                </label>
-                <textarea id="quote-desc-edit" rows="4" placeholder="Type your own description or generate one above…"
-                    oninput="saveQuoteDesc()"
-                    style="width:100%;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:10px;font-size:14px;resize:vertical;line-height:1.5;"></textarea>
-            </div>
-        </div>
         </details>
         <div id="quote-output" class="quote-preview-box"></div>
         <div id="quote-status-bar" style="display:none;margin-bottom:10px;padding:12px 14px;border-radius:10px;text-align:center;font-weight:700;font-size:15px;"></div>
