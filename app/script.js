@@ -2082,15 +2082,15 @@ const GuideTips = (() => {
             card: () => ({ kicker: "BEFORE YOU SEND", title: "Add your business details",
                 body: `Your ${(settings.companyName || "").trim() ? "" : "business name, "}phone or email${settings.logoUrl ? "" : " and logo"} go at the top of the estimate, so your customer knows who it's from and how to reach you.`,
                 action: "Add my details", later: "Not now",
-                go: () => goSettingsField("profile", (settings.companyName || "").trim() ? "set-company-phone" : "set-company-name") }),
+                go: () => askBusinessDetails(() => {}, "guide") }),
         },
         prices: {
-            when: () => { const j = getJob(); return ON_QUOTE() && j && !j.isDemo && priced(j) && !j.quoteSentAt && startingPrices() && !settings.firstSendChecked; },
-            done: () => !startingPrices() || !!settings.firstSendChecked, snoozeDays: 0, maxShows: 1,
+            when: () => { const j = getJob(); return ON_QUOTE() && j && !j.isDemo && priced(j) && !j.quoteSentAt && startingPrices() && !settings.firstSendChecked && !settings.pricesConfirmed; },
+            done: () => !startingPrices() || !!settings.firstSendChecked || !!settings.pricesConfirmed, snoozeDays: 0, maxShows: 1,
             card: () => ({ kicker: "YOUR PRICES", title: "Is this priced at your rates?",
                 body: "This estimate uses TileIQ's starting prices for labour and tiles. Set your own once and every estimate uses them.",
                 action: "Check my prices", later: "They're right",
-                go: () => goSettingsField("pricing", "set-labour-m2") }),
+                go: () => { const j = getJob(); if (j) askFirstSendCheckThen(j, () => {}, { pricesOnly: true }); } }),
         },
         after_accepted: {
             when: () => { const j = firstAccepted(); return !!j && START.includes(screen()) && AFTER.some(i => !i.done(j)); },
@@ -6639,88 +6639,154 @@ function updateQuoteSummary() {
 // only while no estimate has ever been sent, never in the demo or on a sample job. Nothing in the
 // maths changes: the answers are saved as the tiler's settings and, if a price changed, each room
 // of this estimate is saved again through the normal room form so it uses the confirmed price.
+// ── Quick forms during an estimate (Dec 2026) ──
+// One bottom sheet for everything TileIQ asks while an estimate is being made (business details,
+// VAT, prices): a title and short intro at the top, the boxes in the middle (they scroll if need
+// be), and "Save & continue" pinned at the bottom of what's visible, above the on-screen keyboard.
+// Errors show under the box they're about. Saving puts the tiler straight back where they were.
+function tqFormSheet({ id, title, intro = "", body, save = "Save & continue", cancel = "Not now", onSave, onCancel }) {
+    document.getElementById(id)?.remove();
+    const sheet = document.createElement("div");
+    sheet.id = id;
+    sheet.className = "tq-sheet";
+    sheet.innerHTML = `<div class="tq-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="${id}-title">
+        <div class="tq-sheet-body">
+            <div class="tq-sheet-title" id="${id}-title">${title}</div>
+            ${intro ? `<div class="tq-sheet-intro">${intro}</div>` : ""}
+            ${body}
+        </div>
+        <div class="tq-sheet-foot">
+            <button type="button" class="btn-primary tq-sheet-save">${save}</button>
+            ${cancel ? `<button type="button" class="tq-sheet-cancel">${cancel}</button>` : ""}
+        </div></div>`;
+    document.body.appendChild(sheet);
+    // Keep the sheet within the visible screen: when the keyboard opens, the visible area shrinks
+    // and the sheet (with its Save button) shrinks with it
+    const vv = window.visualViewport;
+    const fit = () => { if (!vv) return; sheet.style.height = vv.height + "px"; sheet.style.top = vv.offsetTop + "px"; };
+    fit();
+    vv?.addEventListener("resize", fit); vv?.addEventListener("scroll", fit);
+    const close = () => { vv?.removeEventListener("resize", fit); vv?.removeEventListener("scroll", fit); sheet.remove(); };
+    sheet.addEventListener("focusin", e => {
+        if (e.target.matches("input, select, textarea")) setTimeout(() => e.target.scrollIntoView({ block: "center", behavior: "smooth" }), 250);
+    });
+    const api = {
+        el: sheet, close,
+        $: sel => sheet.querySelector(sel),
+        // Show an error under a box (or clear it with no message)
+        error(fieldId, msg) {
+            const f = sheet.querySelector("#" + fieldId);
+            const holder = f?.closest(".tq-field") || f?.parentElement;
+            let e = holder?.querySelector(".tq-field-error");
+            if (!msg) { e?.remove(); f?.classList.remove("tq-invalid"); f?.removeAttribute("aria-invalid"); return; }
+            if (!e && holder) { e = document.createElement("div"); e.className = "tq-field-error"; e.setAttribute("role", "alert"); holder.appendChild(e); }
+            if (e) e.textContent = msg;
+            f?.classList.add("tq-invalid"); f?.setAttribute("aria-invalid", "true");
+        },
+    };
+    sheet.querySelector(".tq-sheet-save").onclick = () => onSave(api);
+    const doCancel = () => { close(); onCancel?.(); };
+    sheet.querySelector(".tq-sheet-cancel")?.addEventListener("click", doCancel);
+    sheet.addEventListener("click", e => { if (e.target === sheet) doCancel(); });
+    sheet.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("input")) { e.preventDefault(); onSave(api); } });
+    return api;
+}
+function tqField(id, label, input, hint = "") {
+    return `<div class="tq-field"><label for="${id}">${label}</label>${input}${hint ? `<div class="tq-field-hint">${hint}</div>` : ""}</div>`;
+}
+
 function firstSendCheckDue(j) {
     if (!j || j.isDemo || settings.firstSendChecked) return false;
     try { if (isDemoAccount()) return false; } catch (_) {}
     return firstEstimateStillToSend();
 }
-function askFirstSendCheckThen(j, next) {
-    document.getElementById("first-send-sheet")?.remove();
+function askFirstSendCheckThen(j, next, opts = {}) {
     const supplying = (j.rooms || []).some(r => r.tileSupply !== "customer");
     const sym = currencySymbol();
     const start = { labourM2: numOr(settings.labourM2, 32), dayRate: numOr(settings.dayRate, 200), tilePrice: numOr(settings.tilePrice, 25) };
-    const priceRow = (id, label, val, unit) => `<div class="field-group" style="flex:1;min-width:0;margin-bottom:0;">
-            <label for="${id}" style="font-size:12px;">${label}</label>
-            <div style="display:flex;align-items:center;gap:4px;"><span style="color:var(--muted);">${sym}</span>
-            <input id="${id}" type="number" inputmode="decimal" step="0.01" min="0" value="${val}" style="width:100%;font-size:16px;"><span style="font-size:12px;color:var(--muted);white-space:nowrap;">${unit}</span></div></div>`;
-    const sheet = document.createElement("div");
-    sheet.id = "first-send-sheet";
-    sheet.style.cssText = "position:fixed;inset:0;z-index:99995;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;";
-    sheet.innerHTML = `<div style="width:100%;max-height:92vh;overflow-y:auto;background:var(--surface);border-radius:18px 18px 0 0;padding:20px 18px calc(env(safe-area-inset-bottom,0px) + 18px);box-sizing:border-box;">
-        <div style="font-size:18px;font-weight:800;color:var(--ink);margin-bottom:4px;">Before your first estimate goes out</div>
-        <div style="font-size:14px;color:var(--muted);line-height:1.5;margin-bottom:14px;">Two quick checks. You only do this once, and you can change them later in Settings.</div>
-        <div style="font-weight:700;color:var(--ink);margin-bottom:8px;">Are you ${taxLabel()} registered?</div>
-        <div style="display:flex;gap:8px;margin-bottom:8px;">
-            <button type="button" id="fs-vat-yes" class="btn-secondary" style="flex:1;padding:12px;">Yes</button>
-            <button type="button" id="fs-vat-no" class="btn-secondary" style="flex:1;padding:12px;">No</button>
-        </div>
-        <div id="fs-vat-number-row" class="field-group" style="display:none;margin-bottom:8px;">
-            <label for="fs-vat-number" style="font-size:12px;">${taxLabel()} number <span style="font-weight:400;color:var(--muted);">(shown on the estimate)</span></label>
-            <input id="fs-vat-number" type="text" autocomplete="off" maxlength="20" value="${esc(settings.vatNumber || "")}" placeholder="e.g. GB123456789" style="width:100%;font-size:16px;">
-        </div>
-        <div id="fs-vat-note" style="font-size:12px;color:var(--muted);margin-bottom:14px;min-height:16px;"></div>
-        <div style="font-weight:700;color:var(--ink);margin-bottom:8px;">Are these your prices?</div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-            ${priceRow("fs-labour-m2", "Labour", start.labourM2, "per m²")}
-            ${priceRow("fs-day-rate", "Day rate", start.dayRate, "a day")}
-        </div>
-        ${supplying ? `<div style="display:flex;gap:8px;margin-bottom:8px;">${priceRow("fs-tile-price", "Tiles you supply", start.tilePrice, "per m²")}<div style="flex:1;"></div></div>` : ""}
-        <div style="font-size:12px;color:var(--muted);margin-bottom:14px;">Everything else (adhesive, grout, prep) stays as it is in Settings → Pricing.</div>
-        <button type="button" id="fs-go" class="btn-primary" style="width:100%;padding:14px;font-size:16px;margin-bottom:8px;">These are my prices</button>
-        <button type="button" id="fs-cancel" class="btn-secondary" style="width:100%;padding:12px;">Not now</button></div>`;
-    document.body.appendChild(sheet);
-    const $ = id => sheet.querySelector("#" + id);
+    const money = (id, label, val, unit) => tqField(id, `${label} (${sym})`,
+        `<div class="tq-money"><input id="${id}" type="number" inputmode="decimal" step="0.01" min="0" value="${val}"><span>${unit}</span></div>`);
+    const answeredVat = opts.pricesOnly ? (settings.applyVat !== false) : null;
+    const f = tqFormSheet({
+        id: "first-send-sheet",
+        title: opts.pricesOnly ? "Are these your prices?" : "Before your first estimate goes out",
+        intro: opts.pricesOnly ? "Confirm or adjust your prices. Every estimate uses them, and you can change them later in Settings."
+            : "Two quick checks. You only do this once, and you can change them later in Settings.",
+        body: `${opts.pricesOnly ? "" : `<div class="tq-sheet-q">Are you ${taxLabel()} registered?</div>
+            <div class="tq-field" id="fs-vat-field"><div class="tq-choice">
+                <button type="button" id="fs-vat-yes" class="btn-secondary">Yes</button>
+                <button type="button" id="fs-vat-no" class="btn-secondary">No</button></div>
+                <div id="fs-vat-note" class="tq-field-hint"></div></div>
+            <div id="fs-vat-number-row" style="display:none;">${tqField("fs-vat-number", `${taxLabel()} number`,
+                `<input id="fs-vat-number" type="text" autocomplete="off" maxlength="20" value="${esc(settings.vatNumber || "")}" placeholder="e.g. GB123456789">`, "Shown on your estimates and invoices.")}</div>
+            <div class="tq-sheet-q">Are these your prices?</div>`}
+            ${money("fs-labour-m2", "Labour per m²", start.labourM2, "per m²")}
+            ${money("fs-day-rate", "Day rate", start.dayRate, "a day")}
+            ${supplying ? money("fs-tile-price", "Tile price per m²", start.tilePrice, "per m²") : ""}
+            <div class="tq-field-hint">Everything else (adhesive, grout, preparation) stays as it is in Settings → Pricing.</div>`,
+        onSave(api) {
+            let ok = true;
+            if (!opts.pricesOnly) {
+                if (vat === null) { api.error("fs-vat-yes", `Pick Yes or No for ${taxLabel()}.`); ok = false; }
+                const num = (api.$("#fs-vat-number")?.value || "").trim();
+                if (vat === true && !num) { api.error("fs-vat-number", `Add your ${taxLabel()} number, or pick No if you're not registered.`); ok = false; }
+                else if (vat === true && !/^[A-Z]{0,2}\s?[0-9A-Z][0-9A-Z\s]{5,15}$/i.test(num)) { api.error("fs-vat-number", `That doesn't look like a ${taxLabel()} number (e.g. GB123456789).`); ok = false; }
+                else api.error("fs-vat-number");
+            }
+            const now = {};
+            [["fs-labour-m2", "labourM2", "labour price"], ["fs-day-rate", "dayRate", "day rate"], ["fs-tile-price", "tilePrice", "tile price"]].forEach(([id, key, name]) => {
+                const el = api.$("#" + id);
+                if (!el) { now[key] = start[key]; return; }
+                const v = parseFloat(el.value);
+                if (el.value.trim() === "" || !isFinite(v) || v < 0) { api.error(id, `Enter a ${name} of 0 or more.`); ok = false; }
+                else if (v > 10000) { api.error(id, `That's a very high ${name}. Check it's right.`); ok = false; }
+                else { api.error(id); now[key] = v; }
+            });
+            if (!ok) { api.$(".tq-invalid")?.focus(); return; }
+            const changed = Object.keys(now).filter(k => now[k] !== start[k]);
+            const v = opts.pricesOnly ? answeredVat : vat;
+            const vatBefore = settings.applyVat !== false;
+            settings.applyVat = v;
+            if (!opts.pricesOnly && v) settings.vatNumber = (api.$("#fs-vat-number").value || "").trim();
+            if (now.labourM2 !== start.labourM2) { settings.labourM2 = now.labourM2; settings.labourM2Wall = now.labourM2; settings.labourM2Floor = now.labourM2; }
+            if (now.dayRate !== start.dayRate) settings.dayRate = now.dayRate;
+            if (now.tilePrice !== start.tilePrice) settings.tilePrice = now.tilePrice;
+            // From the guide only the prices were asked, so the VAT question still comes before the first send
+            if (opts.pricesOnly) settings.pricesConfirmed = true; else settings.firstSendChecked = true;
+            portfolioSaveSettings();
+            try { TQA.track("first_send_check", { vat_registered: v, prices_changed: changed.join(",") || "none", where: opts.pricesOnly ? "guide" : "first_send" }); } catch (_) {}
+            api.close();
+            // Back on the estimate with the confirmed VAT and prices (keeping its validity and breakdown
+            // choices), then on to whatever comes next
+            if (opts.inRoom) { next(); return; }   // back in the room form: its total updates with the new price
+            const onQuote = !document.getElementById("screen-quote")?.classList.contains("hidden");
+            const keep = { expiry: document.getElementById("q-expiry")?.value, breakdown: document.getElementById("q-breakdown")?.value };
+            if (changed.length) {
+                repriceJobRooms(j, start.dayRate, now.dayRate);
+                goQuote();
+                if (keep.expiry) document.getElementById("q-expiry").value = keep.expiry;
+                if (keep.breakdown && document.getElementById("q-breakdown")) document.getElementById("q-breakdown").value = keep.breakdown;
+            } else if (!onQuote) goQuote();
+            const q = document.getElementById("q-vat");
+            if (q && vatBefore !== v) q.value = v ? "true" : "false";
+            try { renderQuote(); syncQuoteSendBar(); } catch (_) {}
+            next();
+        },
+    });
     let vat = null; // must answer: true = registered, false = not
     const pick = v => {
         vat = v;
-        $("fs-vat-yes").classList.toggle("btn-primary", v === true); $("fs-vat-yes").classList.toggle("btn-secondary", v !== true);
-        $("fs-vat-no").classList.toggle("btn-primary", v === false); $("fs-vat-no").classList.toggle("btn-secondary", v !== false);
-        $("fs-vat-number-row").style.display = v ? "" : "none";
-        $("fs-vat-note").style.color = "var(--muted)";
-        $("fs-vat-note").textContent = v ? `${taxLabel()} at 20% is added to your estimates.` : `No ${taxLabel()} is added to your estimates.`;
+        const yes = f.$("#fs-vat-yes"), no = f.$("#fs-vat-no");
+        yes.classList.toggle("btn-primary", v === true); yes.classList.toggle("btn-secondary", v !== true);
+        no.classList.toggle("btn-primary", v === false); no.classList.toggle("btn-secondary", v !== false);
+        f.$("#fs-vat-number-row").style.display = v ? "" : "none";
+        f.error("fs-vat-yes");
+        f.$("#fs-vat-note").textContent = v ? `${taxLabel()} at 20% is added to your estimates.` : `No ${taxLabel()} is added to your estimates.`;
+        if (!v) f.error("fs-vat-number");
     };
-    $("fs-vat-yes").onclick = () => pick(true);
-    $("fs-vat-no").onclick = () => pick(false);
-    $("fs-cancel").onclick = () => sheet.remove();
-    sheet.addEventListener("click", e => { if (e.target === sheet) sheet.remove(); });
-    $("fs-go").onclick = () => {
-        if (vat === null) { $("fs-vat-note").style.color = "var(--red)"; $("fs-vat-note").textContent = `Pick Yes or No for ${taxLabel()} first.`; return; }
-        const read = (id, was) => { const el = $(id); if (!el) return was; const v = parseFloat(el.value); return isFinite(v) && v >= 0 ? v : was; };
-        const now = { labourM2: read("fs-labour-m2", start.labourM2), dayRate: read("fs-day-rate", start.dayRate), tilePrice: read("fs-tile-price", start.tilePrice) };
-        const changed = Object.keys(now).filter(k => now[k] !== start[k]);
-        settings.applyVat = vat;
-        if (vat) settings.vatNumber = ($("fs-vat-number").value || "").trim();
-        if (now.labourM2 !== start.labourM2) { settings.labourM2 = now.labourM2; settings.labourM2Wall = now.labourM2; settings.labourM2Floor = now.labourM2; }
-        if (now.dayRate !== start.dayRate) settings.dayRate = now.dayRate;
-        if (now.tilePrice !== start.tilePrice) settings.tilePrice = now.tilePrice;
-        settings.firstSendChecked = true;
-        portfolioSaveSettings();
-        try { TQA.track("first_send_check", { vat_registered: vat, prices_changed: changed.join(",") || "none" }); } catch (_) {}
-        sheet.remove();
-        // Back on the estimate with the confirmed VAT and prices (keeping its validity and breakdown
-        // choices), then on to sending
-        const keep = { expiry: document.getElementById("q-expiry")?.value, breakdown: document.getElementById("q-breakdown")?.value };
-        if (changed.length) {
-            repriceJobRooms(j, start.dayRate, now.dayRate);
-            goQuote();
-            if (keep.expiry) document.getElementById("q-expiry").value = keep.expiry;
-            if (keep.breakdown && document.getElementById("q-breakdown")) document.getElementById("q-breakdown").value = keep.breakdown;
-        }
-        const v = document.getElementById("q-vat");
-        if (v) v.value = vat ? "true" : "false";
-        try { renderQuote(); syncQuoteSendBar(); } catch (_) {}
-        next();
-    };
+    if (!opts.pricesOnly) { f.$("#fs-vat-yes").onclick = () => pick(true); f.$("#fs-vat-no").onclick = () => pick(false); }
+    f.$(".tq-sheet-save").id = "fs-go";
+    f.$(".tq-sheet-cancel").id = "fs-cancel";
 }
 // Save each room of a job again through the room form, so it's priced with the current settings
 // exactly as if the tiler had opened it and tapped Save. A day-rate room still on the old day rate
@@ -6740,36 +6806,43 @@ function repriceJobRooms(j, oldDayRate, newDayRate) {
     currentJobId = keepId || j.id;
 }
 
-// Send asks for the business name the first time if it's not set
+// Send asks for the business name the first time if it's not set, with the phone and email
+// (optional) in the same sheet, so the customer knows who it's from and how to reach them
 function askBusinessNameThen(next) {
     if ((settings.companyName || "").trim() || isDemoAccount()) { next(); return; }
-    document.getElementById("biz-name-sheet")?.remove();
-    const sheet = document.createElement("div");
-    sheet.id = "biz-name-sheet";
-    sheet.style.cssText = "position:fixed;inset:0;z-index:99995;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;";
-    sheet.innerHTML = `<div style="width:100%;background:var(--surface);border-radius:18px 18px 0 0;padding:20px 18px calc(env(safe-area-inset-bottom,0px) + 18px);box-sizing:border-box;">
-        <div style="font-size:18px;font-weight:800;color:var(--ink);margin-bottom:6px;">Your business name</div>
-        <div style="font-size:14px;color:var(--muted);line-height:1.5;margin-bottom:12px;">It goes at the top of the estimate your customer sees. You can add your logo and details later in Settings.</div>
-        <input id="biz-name-input" type="text" maxlength="80" autocomplete="organization" placeholder="e.g. Smith Tiling" style="width:100%;box-sizing:border-box;margin-bottom:12px;font-size:16px;">
-        <button type="button" id="biz-name-go" class="btn-primary" style="width:100%;padding:14px;font-size:16px;margin-bottom:8px;">Continue</button>
-        <button type="button" id="biz-name-cancel" class="btn-secondary" style="width:100%;padding:12px;">Cancel</button></div>`;
-    document.body.appendChild(sheet);
-    const input = sheet.querySelector("#biz-name-input");
-    setTimeout(() => input.focus(), 50);
-    const go = () => {
-        const v = input.value.trim();
-        if (!v) { input.focus(); input.style.borderColor = "var(--red)"; return; }
-        settings.companyName = v;
-        portfolioSaveSettings();
-        try { TQA.track("business_name_set", { where: "first_send" }); } catch (_) {}
-        sheet.remove();
-        try { renderQuote(); } catch (_) {}
-        next();
-    };
-    sheet.querySelector("#biz-name-go").onclick = go;
-    input.addEventListener("keydown", e => { if (e.key === "Enter") go(); });
-    sheet.querySelector("#biz-name-cancel").onclick = () => sheet.remove();
-    sheet.addEventListener("click", e => { if (e.target === sheet) sheet.remove(); });
+    askBusinessDetails(next, "first_send");
+}
+function askBusinessDetails(next, where = "guide") {
+    const f = tqFormSheet({
+        id: "biz-name-sheet",
+        title: "Your business details",
+        intro: "They go at the top of the estimate your customer sees. You can add your logo later in Settings.",
+        body: tqField("biz-name-input", "Business name", `<input id="biz-name-input" type="text" maxlength="80" autocomplete="organization" placeholder="e.g. Smith Tiling" value="${esc(settings.companyName || "")}">`)
+            + tqField("biz-phone-input", "Phone <span class=\"tq-opt\">(optional)</span>", `<input id="biz-phone-input" type="tel" maxlength="30" autocomplete="tel" placeholder="e.g. 07700 900123" value="${esc(settings.companyPhone || "")}">`)
+            + tqField("biz-email-input", "Email <span class=\"tq-opt\">(optional)</span>", `<input id="biz-email-input" type="email" maxlength="120" autocomplete="email" placeholder="e.g. hello@smithtiling.co.uk" value="${esc(settings.companyEmail || "")}">`),
+        onSave(api) {
+            const name = api.$("#biz-name-input").value.trim();
+            const phone = api.$("#biz-phone-input").value.trim();
+            const email = api.$("#biz-email-input").value.trim();
+            let ok = true;
+            if (!name) { api.error("biz-name-input", "Add your business name (or your own name)."); ok = false; } else api.error("biz-name-input");
+            if (phone && (phone.replace(/\D/g, "").length < 7 || /[^\d\s+()-]/.test(phone))) { api.error("biz-phone-input", "That doesn't look like a phone number."); ok = false; } else api.error("biz-phone-input");
+            if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { api.error("biz-email-input", "That doesn't look like an email address."); ok = false; } else api.error("biz-email-input");
+            if (!ok) { api.$(".tq-invalid")?.focus(); return; }
+            settings.companyName = name;
+            if (phone) settings.companyPhone = phone;
+            if (email) settings.companyEmail = email;
+            portfolioSaveSettings();
+            try { TQA.track("business_name_set", { where, phone: !!phone, email: !!email }); } catch (_) {}
+            api.close();
+            try { renderQuote(); } catch (_) {}
+            next();
+        },
+        cancel: "Cancel",
+    });
+    f.$(".tq-sheet-save").id = "biz-name-go";
+    f.$(".tq-sheet-cancel").id = "biz-name-cancel";
+    setTimeout(() => { const el = f.$(settings.companyName ? "#biz-phone-input" : "#biz-name-input"); try { el.focus(); } catch (_) {} }, 50);
 }
 
 function findSampleJob() {
@@ -10086,7 +10159,35 @@ function setLabourType(type) {
     document.getElementById("ltbtn-m2").classList.toggle("ltbtn-active",  type === "m2");
     document.getElementById("ltbtn-day").classList.toggle("ltbtn-active", type === "day");
     document.getElementById("labour-day-opts").classList.toggle("hidden", type !== "day");
+    document.getElementById("labour-m2-opts")?.classList.toggle("hidden", type !== "m2");
     rmCalc();
+}
+// Labour £/m²: show the rate this room is priced at. It's the tiler's labour price (walls and
+// floors can differ) times the tile type's rate in Settings (porcelain, stone and mosaic take
+// longer to fit) — the same numbers calcSurface uses, shown, not changed.
+function renderLabourM2Info() {
+    const el = document.getElementById("labour-m2-info");
+    if (!el) return;
+    const S = settings, sym = currencySymbol();
+    const tileSel = { floor: ["rm-f-tile-type"], wall: ["rm-w-tile-type"], room: ["rm-tile-type", "rm-r-ftile-type"], shower: ["rm-sh-tile-type"] }[currentSurfType] || [];
+    const kinds = currentSurfType === "room" ? [["Walls", "wall", tileSel[0]], ["Floor", "floor", tileSel[1] || tileSel[0]]]
+        : currentSurfType === "floor" ? [["", "floor", tileSel[0]]] : [["", "wall", tileSel[0]]];
+    const fmt = v => `${sym}${(Math.round(v * 100) / 100).toFixed(2).replace(/\.00$/, "")}`;
+    const rows = kinds.map(([label, kind, selId]) => {
+        const base = kind === "wall" ? numOr(S.labourM2Wall, numOr(S.labourM2, 35)) : numOr(S.labourM2Floor, numOr(S.labourM2, 28));
+        const tt = document.getElementById(selId)?.value || "ceramic";
+        const mult = S.tileRates ? (S.tileRates[tt] || 1.0) : 1.0;
+        const name = (TILE_TYPE_LABELS[tt] || tt).toLowerCase();
+        const how = mult !== 1 ? ` <span class="labour-m2-why">(your ${fmt(base)} × ${mult} for ${esc(name)})</span>` : "";
+        return `<div class="labour-m2-row">${label ? `<b>${label}:</b> ` : ""}<b>${fmt(base * mult)} per m²</b>${how}</div>`;
+    });
+    el.innerHTML = rows.join("") + `<div class="labour-m2-note">From your prices${S.labourMarkup ? ", plus your markup" : ""}.</div>`;
+}
+// "Change my labour price" in a room: the same prices form as the estimate, then back to the room
+function changeLabourPriceFromRoom() {
+    const j = getJob();
+    if (!j) return;
+    askFirstSendCheckThen(j, () => { rmCalc(); }, { pricesOnly: true, inRoom: true });
 }
 
 // Reads a number that may legitimately be 0 (e.g. "no labour", "adhesive
@@ -13368,6 +13469,7 @@ function rmSetTypeChosen(on) {
 
 function rmCalc() {
     try { renderWastageLines(); } catch (_) {}
+    try { renderLabourM2Info(); } catch (_) {}
     applyRegionUnits();
     applyRegionUnitsMm();
     applyRegionUnitsArea();
@@ -14732,7 +14834,28 @@ function openJobFromCal(jobId) {
 /* ─── END CALENDAR ─────────────────────────────────────────────── */
 
 
+// Settings opened from a job or estimate (a guide card, a link): Save says "Save & back to
+// estimate" and takes the tiler back there, so they never have to find their way back
+let _settingsReturn = null;
+function settingsReturnLabel() {
+    const r = _settingsReturn;
+    return !r ? "Save" : r.screen === "screen-quote" ? "Save & back to estimate" : r.screen === "screen-room" ? "Save & back to the room" : "Save & back to the job";
+}
+function settingsLeave(saved) {
+    const r = _settingsReturn;
+    _settingsReturn = null;
+    if (r && r.jobId && jobs.some(j => j.id === r.jobId)) {
+        currentJobId = r.jobId;
+        if (r.screen === "screen-quote") { goQuote(); return; }
+        if (r.screen === "screen-room") { show("screen-room"); try { rmCalc(); } catch (_) {} return; }
+        goJob(r.jobId); return;
+    }
+    goDashboard();
+}
 function goSettings() {
+    const from = document.querySelector(".screen:not(.hidden)")?.id || "";
+    _settingsReturn = (["screen-quote", "screen-job", "screen-room"].includes(from) && currentJobId) ? { screen: from, jobId: currentJobId } : null;
+    document.querySelectorAll("#screen-settings .settings-save-btn").forEach(b => b.textContent = settingsReturnLabel());
     settingsTab("profile"); // always open on profile tab
     try { TesterFeedback.renderSettings(); } catch (_) {}
     try { PartnerCode.renderSettings(); } catch (_) {}
@@ -15425,6 +15548,7 @@ function saveSettings() {
         domainId:         settings.domainId         || null,
         domainDnsRecords: settings.domainDnsRecords || null,
         firstSendChecked: !!settings.firstSendChecked, // the once-only VAT + prices check before the first send
+        pricesConfirmed: !!settings.pricesConfirmed,   // prices confirmed from the guide's "Check my prices"
     };
     if (currentUser) {
         // Save locally immediately
@@ -15465,7 +15589,7 @@ function saveSettings() {
         }
     }
     applyRegionLabels();
-    goDashboard();
+    settingsLeave(true);
 }
 
 /* ================================================================

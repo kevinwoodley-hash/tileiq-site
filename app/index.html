@@ -2503,6 +2503,11 @@
                         <button id="ltbtn-day" onclick="setLabourType('day')" class="ltbtn">Day Rate</button>
                     </div>
                 </div>
+                <!-- £/m²: the rate this room is priced at, from the tiler's prices (renderLabourM2Info) -->
+                <div id="labour-m2-opts" class="labour-m2-opts" style="margin-top:10px;">
+                    <div id="labour-m2-info"></div>
+                    <button type="button" id="labour-m2-change" class="labour-m2-change" onclick="changeLabourPriceFromRoom()">Change my labour price</button>
+                </div>
                 <div id="labour-day-opts" class="hidden" style="margin-top:10px;">
                     <div class="field-row" style="margin-bottom:0;">
                         <div class="field-group" style="margin-bottom:0;">
@@ -2896,8 +2901,8 @@
                 </div>
             </div>
             <div class="form-actions" style="margin-top:16px;">
-                <button onclick="goDashboard()" class="btn-secondary">Cancel</button>
-                <button onclick="saveSettings()" class="btn-primary">Save</button>
+                <button onclick="settingsLeave()" class="btn-secondary">Cancel</button>
+                <button onclick="saveSettings()" class="btn-primary settings-save-btn">Save</button>
             </div>
         </div>
 
@@ -2988,8 +2993,8 @@
                 </div>
             </div>
             <div class="form-actions" style="margin-top:16px;">
-                <button onclick="goDashboard()" class="btn-secondary">Cancel</button>
-                <button onclick="saveSettings()" class="btn-primary">Save</button>
+                <button onclick="settingsLeave()" class="btn-secondary">Cancel</button>
+                <button onclick="saveSettings()" class="btn-primary settings-save-btn">Save</button>
             </div>
         </div>
 
@@ -3092,8 +3097,8 @@
                 </div>
             </div>
             <div class="form-actions" style="margin-top:16px;">
-                <button onclick="goDashboard()" class="btn-secondary">Cancel</button>
-                <button onclick="saveSettings()" class="btn-primary">Save</button>
+                <button onclick="settingsLeave()" class="btn-secondary">Cancel</button>
+                <button onclick="saveSettings()" class="btn-primary settings-save-btn">Save</button>
             </div>
         </div>
 
