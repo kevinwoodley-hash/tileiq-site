@@ -1591,3 +1591,33 @@ body.has-bottom-nav #screen-settings .form-actions, body.has-bottom-nav #screen-
     html.tq-web #screen-quote { --tq-page: 1360px; }
     html.tq-web #screen-quote > .page-body { grid-template-columns: minmax(0, 500px) minmax(0, 1fr); }
 }
+
+
+/* Computers and tablets: soft grey instead of black for the header and the sidebar (Dec 2026).
+   Phones and the Android/iOS apps keep the black header. */
+html.tq-web { --tq-chrome: #e7e8e4; --tq-chrome-line: #d6d8d2; --tq-chrome-ink: #1e2328; --tq-chrome-muted: #59606a; }
+html.tq-web[data-theme="dark"], html.tq-web [data-theme="dark"] { --tq-chrome: #22272e; --tq-chrome-line: #30363d; --tq-chrome-ink: #e6edf3; --tq-chrome-muted: #9aa4af; }
+@media (min-width: 768px) {
+    html.tq-web .screen > .app-header,
+    html.tq-web .screen > .app-header::before { background: var(--tq-chrome); color: var(--tq-chrome-ink); }
+    html.tq-web .screen > .app-header { border-bottom: 1px solid var(--tq-chrome-line); }
+    html.tq-web .app-header .btn-back, html.tq-web .app-header .btn-icon { color: var(--tq-chrome-muted); }
+    html.tq-web .app-header .btn-back:hover, html.tq-web .app-header .btn-icon:hover { color: var(--tq-chrome-ink); }
+    html.tq-web .app-header .btn-secondary { color: var(--tq-chrome-ink); border-color: var(--tq-chrome-line); background: var(--surface); }
+    html.tq-web .app-header .btn-secondary:hover { background: var(--bg); }
+    html.tq-web #screen-calendar .app-header button[onclick="calToday()"] { background: var(--surface) !important; color: var(--tq-chrome-ink) !important; border: 1px solid var(--tq-chrome-line) !important; }
+    /* Tablet bottom bar in the same grey; the page you're on in dark text with an amber line */
+    html.tq-web #bottom-nav { background: var(--tq-chrome) !important; border-top: 1px solid var(--tq-chrome-line) !important; }
+    html.tq-web #bottom-nav > button { color: var(--tq-chrome-muted) !important; }
+    html.tq-web #bottom-nav > button[style*="245, 158, 11"],
+    html.tq-web #bottom-nav > button[style*="#f59e0b"] { color: var(--tq-chrome-ink) !important; box-shadow: inset 0 3px 0 #f59e0b; }
+}
+@media (min-width: 1024px) {
+    html.tq-web body.has-bottom-nav #bottom-nav { border-top: none !important; border-right: 1px solid var(--tq-chrome-line); }
+    html.tq-web body.has-bottom-nav #bottom-nav > button:hover { background: rgba(0,0,0,.05); color: var(--tq-chrome-ink) !important; }
+    html.tq-web body.has-bottom-nav #bottom-nav > button[style*="245, 158, 11"],
+    html.tq-web body.has-bottom-nav #bottom-nav > button[style*="#f59e0b"] { color: var(--tq-chrome-ink) !important; background: var(--surface); box-shadow: inset 3px 0 0 #f59e0b; }
+    html.tq-web body.has-bottom-nav #bottom-nav::before { color: #c8900e; }
+    /* The sidebar already says TileIQ Pro: the dark logo tile isn't needed in the header too */
+    html.tq-web body.has-bottom-nav .app-header .header-brand img { display: none; }
+}
