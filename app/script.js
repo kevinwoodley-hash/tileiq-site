@@ -275,7 +275,7 @@ function _updateBottomNav(screenId) {
         const btn = document.getElementById(btnId);
         if (!btn) return;
         const active = screens.includes(screenId);
-        btn.style.color = active ? "#f59e0b" : "var(--text-muted)";
+        btn.style.color = active ? "#f59e0b" : "#94a3b8";   // the bar is dark in both themes
     });
 }
 
@@ -1700,12 +1700,16 @@ const StartHere = (() => {
             { text: "Find <b>Job Photos</b> and <b>Create Social Post</b> on the job", manual: true, go: () => openJob("James Fletcher") },
         ]},
         first_estimate: { title: "Your first estimate", real: true, items: [
-            { text: "Start an estimate: just your customer's <b>name</b>", done: () => G.jobs().length > 0, go: () => goNewJob() },
+            { text: "Start an estimate: just your customer's <b>name</b>", done: () => G.jobs().length > 0, go: () => goNewJob(),
+              ask: ["How do I start a new estimate?", "Do I need my customer's address and phone number?"] },
             { text: "Measure <b>one room</b>: length × width is enough", done: () => G.jobs().some(j => (j.rooms || []).length > 0),
+              ask: ["How do I measure a room?", "Can I measure with my phone camera or a Leica Disto?"],
               go: () => { const j = G.latest(x => !(x.rooms || []).length); if (j) { goJob(j.id); setTimeout(goAddRoom, 350); } else goNewJob(); } },
             { text: "Check the <b>price</b>: materials, labour and total", done: () => G.jobs().some(G.priced),
+              ask: ["How is the price worked out?", "How do I change my labour rate?"],
               go: () => { const j = G.latest(G.priced) || G.latest(x => (x.rooms || []).length); if (j) { goJob(j.id); setTimeout(goQuote, 350); } else goNewJob(); } },
             { text: "<b>Send</b> it to your customer", done: () => G.jobs().some(j => j.quoteSentAt),
+              ask: ["How do I send an estimate to my customer?", "What does my customer see?"],
               go: () => { const j = G.latest(x => G.priced(x) && !x.quoteSentAt) || G.latest(G.priced); if (j) { goJob(j.id); setTimeout(goQuote, 350); } else goNewJob(); } },
         ]},
         full: { title: "The whole job, one app", items: [
@@ -1772,7 +1776,8 @@ const StartHere = (() => {
                 </div>
                 ${all ? "" : `<p class="sh-tip">Drag this bar to move the guide.</p>`}
                 ${all && track.real ? `
-                <p class="sh-p">Nice one. You'll see here when your customer views or accepts it. That's the guide done.</p>
+                <p class="sh-p">Nice one. You'll see here when your customer views or accepts it.</p>
+                ${afterFirstSend()}
                 <button type="button" class="sh-link" onclick="StartHere.dismiss()">Close</button>` : all ? `
                 <p class="sh-p">Now try it on your own jobs. 30-day free trial, no card needed.</p>
                 <a class="sh-cta" href="https://play.google.com/store/apps/details?id=com.tileiqpro.android" target="_blank" rel="noopener">Get it on Google Play</a>
@@ -1786,9 +1791,35 @@ const StartHere = (() => {
                         ${ok ? "" : `<button type="button" class="sh-go" onclick="StartHere.go(${i})">Show me</button>`}
                     </li>`;
                 }).join("")}</ol>
-                ${track.note ? `<p class="sh-note">${track.note}</p>` : ""}`}
+                ${track.note ? `<p class="sh-note">${track.note}</p>` : ""}
+                ${track.real ? `<button type="button" class="sh-link sh-ask" onclick="StartHere.ask()">Stuck on a step? Ask TileIQ →</button>` : ""}`}
             </div>`;
         placeIt();
+    }
+
+    // After the first send: what their free days mean, so the next step to TileIQ Pro is clear (not for Pro)
+    function afterFirstSend() {
+        let pro = false, left = 0;
+        try { pro = isPro(); left = inFreeSendDays() ? freeSendDaysLeft() : 0; } catch (_) {}
+        if (pro) return `<p class="sh-p">That's the guide done.</p>`;
+        if (left > 0) return `<p class="sh-p">You've got <b>${left} free day${left === 1 ? "" : "s"}</b> left to send as many estimates and invoices as you like. After that, making estimates stays free; sending new ones needs TileIQ Pro, which starts with a 30-day free trial through the store.</p>
+                <button type="button" class="sh-link" onclick="StartHere.pro()">About TileIQ Pro</button>`;
+        return `<p class="sh-p">Sending more needs TileIQ Pro, which starts with a 30-day free trial through the store.</p>
+                <button type="button" class="sh-link" onclick="StartHere.pro()">About TileIQ Pro</button>`;
+    }
+    // The step they're on: the first that isn't done
+    const currentStep = () => { const i = track.items.findIndex((_, k) => !st.done.includes(k)); return i < 0 ? null : i; };
+    // Is the guide out for this tiler right now (triggered, not closed or finished)?
+    const active = () => !demoMode && track.real && !!st.trigger && !st.dismissed && !st.finished && realAllowed();
+    // Help: questions for the step they're on, first in the list, while the guide is out
+    function helpChips() {
+        const box = document.getElementById("help-guide-chips");
+        if (!box) return;
+        const i = active() ? currentStep() : null;
+        const qs = i === null ? [] : (track.items[i].ask || []);
+        box.innerHTML = qs.map(q => `<button type="button" class="help-chip" style="border-color:var(--amber);" data-q="${esc(q)}">${esc(q)}</button>`).join("");
+        box.style.display = qs.length ? "contents" : "none";
+        box.querySelectorAll("button").forEach(b => b.onclick = () => { ev("help_question", { step_number: i + 1 }); helpAsk(b.dataset.q); });
     }
 
     // Moving the guide: drag the pill or the card's top bar. A drag (more than a few px) doesn't
@@ -1976,7 +2007,17 @@ const StartHere = (() => {
             if (box) box.checked = StartHere.isOn();
             const help = document.getElementById("help-guide-btn");
             if (help) help.style.display = offered ? "" : "none";
+            helpChips();
         },
+        // "Stuck on a step? Ask TileIQ": Help, with questions for that step and the assistant told which step
+        ask() {
+            const i = currentStep();
+            ev("help_opened", { step_number: i === null ? 0 : i + 1 });
+            st.collapsed = true; save(); render();
+            goHelp();
+            if (i !== null) _helpFrom = "guide step " + (i + 1);
+        },
+        pro() { ev("pro_opened"); st.dismissed = true; save(); if (el) el.hidden = true; makeRoom(); showPaywall("guide_completed"); },
     };
     function realAllowedIgnoringPref() {
         try { return !isDemoAccount() && GuideConfig.enabled(); } catch (_) { return false; }
@@ -1984,6 +2025,164 @@ const StartHere = (() => {
 })();
 window.StartHere = StartHere;
 StartHere.start();
+
+// ── Guide tips: four more items after (or alongside) the first-estimate guide ──
+// Each shows once at the moment the tiler's own behaviour says it would help, one at a time, with its
+// own switch in admin → Guidance (off until switched on), and never in the demo:
+//   business_details  on an estimate ready to send, with no business name or phone/email yet
+//   prices            on a priced estimate that still uses TileIQ's starting labour and tile prices
+//   after_accepted    the tiler's first accepted estimate: book it in, invoice it, record the payment
+//   free_days_end     4 to 1 free days left, not subscribed: what changes after day 14
+// Wording is fixed here. Events go out as "guide" with tour = the tip's name (analytics consent applies).
+const GuideTips = (() => {
+    const KEY = "tileiq-guide-tips", PREF = "tileiq-guide-pref";
+    let st = {};
+    try { st = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (_) { st = {}; }
+    const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (_) {} };
+    const tip = k => (st[k] = st[k] || { shown: 0 });
+    const screen = () => document.querySelector(".screen:not(.hidden)")?.id || "";
+    const real = () => { try { return getRealJobs(); } catch (_) { return []; } };
+    const priced = j => (j?.rooms || []).some(r => Number(r?.total) > 0);
+    const ev = (status, key, extra) => { try { TQA.track("guide", { status, tour: key, ...(extra || {}) }); } catch (_) {} };
+    const DEF = typeof DEFAULT_SETTINGS === "object" ? DEFAULT_SETTINGS : {};
+    function goSettingsField(tab, id) {
+        goSettings();
+        setTimeout(() => {
+            try { settingsTab(tab); } catch (_) {}
+            const f = document.getElementById(id);
+            if (f) { f.scrollIntoView({ behavior: "smooth", block: "center" }); setTimeout(() => { try { f.focus({ preventScroll: true }); } catch (_) {} }, 400); }
+        }, 350);
+    }
+    const missingBiz = () => !(settings.companyName || "").trim() || !((settings.companyPhone || "").trim() || (settings.companyEmail || "").trim());
+    // Still on the starting prices: labour, tiles and the day rate exactly as TileIQ set them
+    const startingPrices = () => ["labourM2", "tilePrice", "dayRate"].every(k => Number(settings[k]) === Number(DEF[k]));
+    const accepted = j => j.quoteStatus === "accepted" || ["accepted", "scheduled", "in_progress", "complete"].includes(j.status);
+    // The tiler's first accepted estimate (the one this tip is about), if it's from the last 30 days
+    function firstAccepted() {
+        const a = real().filter(accepted).sort((x, y) => String(x.quoteRespondedAt || x.updatedAt || "").localeCompare(String(y.quoteRespondedAt || y.updatedAt || "")));
+        const j = a[0];
+        if (!j) return null;
+        const when = new Date(j.quoteRespondedAt || j.updatedAt || 0).getTime();
+        return Date.now() - when < 30 * 864e5 ? j : null;
+    }
+    const paid = j => { try { return !!j.invoicePaidAt || FinStore.forJob(j.id).length > 0; } catch (_) { return !!j.invoicePaidAt; } };
+    const AFTER = [
+        { text: "<b>Book it in</b>: pick the dates", done: j => !!j.jobStartDate,
+          go: j => { goJob(j.id); setTimeout(() => { try { showScheduleSheet(); } catch (_) {} }, 350); } },
+        { text: "When the work's done, turn it into an <b>invoice</b>", done: j => !!j.invoicedAt, go: j => goJob(j.id) },
+        { text: "<b>Record the payment</b> when it comes in", done: paid,
+          go: j => { goJob(j.id); setTimeout(() => { try { openPaymentSheet(j.id); } catch (_) {} }, 350); } },
+    ];
+    const ON_QUOTE = () => screen() === "screen-quote" && (typeof quoteScreenMode === "undefined" || quoteScreenMode !== "invoice");
+    const START = ["screen-home", "screen-dashboard", "screen-job"];
+    const TIPS = {
+        business_details: {
+            when: () => { const j = getJob(); return ON_QUOTE() && j && !j.isDemo && priced(j) && !j.quoteSentAt && missingBiz(); },
+            done: () => !missingBiz(), snoozeDays: 3, maxShows: 2,
+            card: () => ({ kicker: "BEFORE YOU SEND", title: "Add your business details",
+                body: `Your ${(settings.companyName || "").trim() ? "" : "business name, "}phone or email${settings.logoUrl ? "" : " and logo"} go at the top of the estimate, so your customer knows who it's from and how to reach you.`,
+                action: "Add my details", later: "Not now",
+                go: () => askBusinessDetails(() => {}, "guide") }),
+        },
+        prices: {
+            when: () => { const j = getJob(); return ON_QUOTE() && j && !j.isDemo && priced(j) && !j.quoteSentAt && startingPrices() && !settings.firstSendChecked && !settings.pricesConfirmed; },
+            done: () => !startingPrices() || !!settings.firstSendChecked || !!settings.pricesConfirmed, snoozeDays: 0, maxShows: 1,
+            card: () => ({ kicker: "YOUR PRICES", title: "Is this priced at your rates?",
+                body: "This estimate uses TileIQ's starting prices for labour and tiles. Set your own once and every estimate uses them.",
+                action: "Check my prices", later: "They're right",
+                go: () => { const j = getJob(); if (j) askFirstSendCheckThen(j, () => {}, { pricesOnly: true }); } }),
+        },
+        after_accepted: {
+            when: () => { const j = firstAccepted(); return !!j && START.includes(screen()) && AFTER.some(i => !i.done(j)); },
+            done: () => { const j = firstAccepted(); return !!j && AFTER.every(i => i.done(j)); }, snoozeDays: 2, maxShows: 6, list: true,
+            card: () => { const j = firstAccepted(); return { kicker: "ESTIMATE ACCEPTED", title: `${esc(j?.customerName || "Your customer")} said yes`,
+                body: "Nice one. Three things to get it booked and paid:", later: "Close" }; },
+        },
+        free_days_end: {
+            when: () => { try { return START.includes(screen()) && !isPro() && inFreeSendDays() && freeSendDaysLeft() >= 1 && freeSendDaysLeft() <= 4 && real().length > 0; } catch (_) { return false; } },
+            done: () => false, snoozeDays: 0, maxShows: 1,
+            card: () => { const n = freeSendDaysLeft(); return { kicker: "YOUR FREE DAYS", title: `${n} free day${n === 1 ? "" : "s"} left`,
+                body: "Until then you can send as many estimates and invoices as you like. After that, making estimates stays free; sending new ones needs TileIQ Pro, which starts with a 30-day free trial through the App Store or Google Play. Cancel before it ends and you pay nothing.",
+                action: "About TileIQ Pro", later: "OK", go: () => showPaywall("free_days_tip") }; },
+        },
+    };
+    const ORDER = ["free_days_end", "after_accepted", "business_details", "prices"];
+    let el = null, current = null, landedOn = "", landedAt = 0, lastHtml = "";
+    function allowed() {
+        try {
+            if (new URLSearchParams(location.search).get("demo") === "1" || isDemoAccount()) return false;
+            if (!GuideConfig.enabled() || localStorage.getItem(PREF) === "off") return false;
+            if (isLoadingJobs) return false;
+        } catch (_) { return false; }
+        return true;
+    }
+    function eligible(k) {
+        const t = TIPS[k], s = tip(k);
+        if (!GuideConfig.trigger(k) || s.closed || s.done) return false;
+        if (s.shown >= t.maxShows && current !== k) return false;
+        if (s.snoozeUntil && Date.now() < s.snoozeUntil) return false;
+        try { if (t.done()) { if (!s.done) { s.done = true; save(); if (s.shown) ev("tip_done", k); } return false; } } catch (_) { return false; }
+        try { return t.when(); } catch (_) { return false; }
+    }
+    function render(k) {
+        const t = TIPS[k], c = t.card();
+        const j = t.list ? firstAccepted() : null;
+        const html = `<div class="sh-card" role="dialog" aria-label="${esc(c.title.replace(/<[^>]+>/g, ""))}">
+            <div class="sh-head"><div><div class="sh-kicker">${c.kicker}</div><div class="sh-title">${c.title}</div></div>
+                <div class="sh-btns"><button type="button" class="sh-x" aria-label="Close" data-tip="close">✕</button></div></div>
+            <p class="sh-p">${c.body}</p>
+            ${j ? `<ol class="sh-list">${AFTER.map((it, i) => { const ok = it.done(j); return `<li class="${ok ? "sh-done" : ""}">
+                <span class="sh-tick" aria-hidden="true" style="display:inline-flex;align-items:center;justify-content:center;">${ok ? "✓" : i + 1}</span><span>${it.text}</span>
+                ${ok ? "" : `<button type="button" class="sh-go" data-tip-go="${i}">Show me</button>`}</li>`; }).join("")}</ol>` : ""}
+            <div class="sh-actions">${c.action ? `<button type="button" class="sh-cta" style="border:0;cursor:pointer;margin:0;" data-tip="go">${c.action}</button>` : ""}
+                <button type="button" class="sh-link" data-tip="later">${c.later}</button></div>
+        </div>`;
+        if (html === lastHtml) return;                     // checked every second: only redraw on a change
+        lastHtml = html;
+        el.innerHTML = html;
+        el.onclick = e => {
+            const b = e.target.closest("[data-tip],[data-tip-go]");
+            if (!b) return;
+            if (b.dataset.tipGo != null) { ev("tip_action", k, { step_number: Number(b.dataset.tipGo) + 1 }); hide(k, "go"); AFTER[Number(b.dataset.tipGo)].go(j); return; }
+            const what = b.dataset.tip;
+            if (what === "go") { ev("tip_action", k); hide(k, "go"); c.go(); }
+            else { ev(what === "close" ? "tip_closed" : "tip_later", k); hide(k, what); }
+        };
+    }
+    // After a tap: "Show me"/action and "later" snooze it (or end it if it only shows once); ✕ ends it
+    function hide(k, how) {
+        const t = TIPS[k], s = tip(k);
+        if (how === "close" || (how === "later" && k === "prices") || s.shown >= t.maxShows) s.closed = true;
+        else s.snoozeUntil = Date.now() + Math.max(t.snoozeDays, 0.02) * 864e5;
+        save();
+        current = null; lastHtml = "";
+        if (el) el.hidden = true;
+    }
+    function poll() {
+        const sc = screen();
+        if (sc !== landedOn) { landedOn = sc; landedAt = Date.now(); if (current) { current = null; lastHtml = ""; if (el) el.hidden = true; } }
+        const blocked = !!document.querySelector('[id$="-sheet"], #tqa-consent, #talk-kevin-sheet');
+        const guideCard = document.querySelector("#start-here:not([hidden]) .sh-card");
+        if (!allowed() || blocked || guideCard || Date.now() - landedAt < 1500) { if (el) el.hidden = true; return; }
+        if (current && !eligible(current)) { current = null; lastHtml = ""; if (el) el.hidden = true; }
+        if (!current) {
+            const k = ORDER.find(eligible);
+            if (!k) { if (el) el.hidden = true; return; }
+            current = k;
+            const s = tip(k); s.shown++; save();
+            ev("tip_shown", k);
+        }
+        if (!el) { el = document.createElement("div"); el.id = "guide-tip"; el.dataset.tqSpot = "guide_tip"; document.body.appendChild(el); }
+        // Sit above the guide's pill if it's showing
+        const pill = document.querySelector("#start-here:not([hidden]) .sh-pill");
+        el.style.bottom = pill ? "calc(136px + env(safe-area-inset-bottom, 0px))" : "";
+        render(current);
+        el.hidden = false;
+    }
+    setInterval(poll, 1000);
+    return { poll, _state: () => st, KEYS: Object.keys(TIPS) };
+})();
+window.GuideTips = GuideTips;
 
 // Email actions (quotes, invoices, invites, review requests, customer replies)
 // carry the signed-in session so the worker can check who is sending.
@@ -2124,7 +2323,22 @@ function toggleTheme() {
     const next = isDark ? "light" : "dark";
     document.documentElement.setAttribute("data-theme", next);
     localStorage.setItem("tileiq-theme", next);
-    document.getElementById("theme-toggle").textContent = next === "dark" ? "☀️" : "🌙";
+    renderThemeToggle();
+}
+// The dark mode switch now lives in Settings → Account (it used to be an icon on the Jobs header)
+function renderThemeToggle() {
+    const dark = document.documentElement.getAttribute("data-theme") === "dark";
+    const b = document.getElementById("theme-toggle-settings");
+    if (b) b.textContent = dark ? "☀️ Dark mode: on" : "🌙 Dark mode: off";
+}
+// Settings → Account: who's signed in, dark mode, export, sign out
+function renderAccountCard() {
+    renderThemeToggle();
+    const el = document.getElementById("set-account-email");
+    if (!el) return;
+    const u = typeof currentUser !== "undefined" ? currentUser : null;
+    el.textContent = !u ? "" : u.is_anonymous ? "Using TileIQ as a guest, no account yet"
+        : (typeof isDemoAccount === "function" && isDemoAccount()) ? "Demo account" : (u.email ? "Signed in as " + u.email : "");
 }
 
 /* ─── SUPABASE ───────────────────────────────────────────────── */
@@ -4095,6 +4309,10 @@ async function loadUserData() {
 
         open(targetFieldId) {
             this.targetFieldId = targetFieldId;
+            try {
+                const pre = Object.keys(RM_MEASURE).find(k => RM_MEASURE[k].area === targetFieldId);
+                if (pre && rmMeasureMethod[pre] !== "sketch") rmSetMeasureMethod(pre, "sketch", true, { noOpen: true });
+            } catch (_) {}
             this.outer = null;
             this.cutouts = [];
             this.current = { points: [], closed: false, edgeLengths: [], isCutout: false };
@@ -4306,6 +4524,7 @@ async function loadUserData() {
             target.value = outerM2.toFixed(2);
             // Fires the field's own oninput handler (applyDirectArea), same as AR/typing.
             target.dispatchEvent(new Event('input', { bubbles: true }));
+            try { rmMeasureSketched(this.targetFieldId); } catch (_) {}
 
             // Same Deductions-panel treatment as AR cutouts — visible, editable, removable
             // line items rather than a silently pre-subtracted net number.
@@ -4811,10 +5030,23 @@ function renderYourDay() {
     const readyForPost   = getCompletedPhotosReadyForPost();
 
     const lines = [];
-    if (needSending.length) lines.push({
-        icon: "🔴", text: `${needSending.length} estimate${needSending.length !== 1 ? "s" : ""} need${needSending.length === 1 ? "s" : ""} sending`,
-        action: () => { document.getElementById("jobs-quote-filter").value = ""; goDashboard(); }
-    });
+    if (needSending.length) {
+        // The one worked on last gets its own line that opens it, so a returning tiler can carry on (Dec 2026)
+        const stamp = j => Date.parse(j.updatedAt || j.createdAt || "") || 0;
+        const last = needSending.slice().sort((a, b) => stamp(b) - stamp(a))[0];
+        const name = last.customerName || "your";
+        const priced = (last.rooms || []).length > 0;
+        lines.push({
+            icon: "🔴", id: "yd-carry-on",
+            text: priced ? `${name === "your" ? "Your" : name + "'s"} estimate is ready to send` : `Carry on with ${name === "your" ? "your" : name + "'s"} estimate`,
+            action: () => { goJob(last.id); if (priced) goQuote(); }
+        });
+        const others = needSending.length - 1;
+        if (others) lines.push({
+            icon: "🔴", text: `${others} more estimate${others !== 1 ? "s" : ""} need${others === 1 ? "s" : ""} sending`,
+            action: () => { document.getElementById("jobs-quote-filter").value = ""; goDashboard(); }
+        });
+    }
     if (needChasing.length) lines.push({
         icon: "🟠", text: `${needChasing.length} estimate${needChasing.length !== 1 ? "s" : ""} need${needChasing.length === 1 ? "s" : ""} following up`,
         action: () => { document.getElementById("jobs-quote-filter").value = ""; goDashboard(); }
@@ -4882,7 +5114,7 @@ function renderYourDay() {
     el.innerHTML = `
         <div style="font-size:15px;font-weight:800;color:var(--ink);margin-bottom:10px;">Your day</div>
         ${lines.map((l, i) => `
-            <div data-your-day-line="${i}" style="display:flex;align-items:center;gap:10px;padding:9px 0;${i < lines.length - 1 ? "border-bottom:1px solid var(--border);" : ""}cursor:pointer;">
+            <div data-your-day-line="${i}"${l.id ? ` id="${l.id}"` : ""} style="display:flex;align-items:center;gap:10px;padding:9px 0;${i < lines.length - 1 ? "border-bottom:1px solid var(--border);" : ""}cursor:pointer;">
                 <span style="font-size:16px;flex-shrink:0;">${l.icon}</span>
                 <span style="font-size:13px;color:var(--ink);flex:1;">${esc(l.text)}</span>
                 <span style="color:var(--muted);flex-shrink:0;">→</span>
@@ -5209,7 +5441,7 @@ function renderHomeDashboard() {
         }
         if ((j.status || "enquiry") === "complete" && !j.invoicedAt) needInvoicing++;
         if ((j.source === "web_form" || j.source === "ai_receptionist") && (j.status || "enquiry") === "enquiry") newRequests.push(j);
-        if (["web_form", "ai_receptionist", "voicemail", "missed_call"].includes(j.source) && (j.status || "enquiry") === "enquiry") notifJobs.push(j);
+        if ((receptionistSetUp() ? ["web_form", "ai_receptionist", "voicemail", "missed_call"] : ["web_form"]).includes(j.source) && (j.status || "enquiry") === "enquiry") notifJobs.push(j);
         const srcKey = j.source || "manual";
         sourceCounts[srcKey] = (sourceCounts[srcKey] || 0) + 1;
         if (j.jobStartDate) {
@@ -5237,9 +5469,10 @@ function renderHomeDashboard() {
         <div style="font-size:18px;font-weight:800;color:${needInvoicing > 0 ? "#c2410c" : "var(--ink)"};margin-top:1px;">${needInvoicing} job${needInvoicing !== 1 ? "s" : ""}</div>
     </div>`;
 
-    w.notifications = `<div id="dash-notif-card" onclick="goVoicemails()" style="background:${notifJobs.length > 0 ? "#f5f3ff" : "var(--surface)"};border:1px solid ${notifJobs.length > 0 ? "transparent" : "var(--border)"};border-radius:12px;box-shadow:var(--shadow);padding:9px 10px;cursor:pointer;">
-        <div style="font-size:11px;color:${notifJobs.length > 0 ? "#7c3aed" : "var(--muted)"};font-weight:600;">🔔 Notifications</div>
-        <div id="dash-notif-count" style="font-size:18px;font-weight:800;color:${notifJobs.length > 0 ? "#6d28d9" : "var(--ink)"};margin-top:1px;">${notifJobs.length}</div>
+    const notifCount = notifJobs.length + notificationAttention().filter(it => !notifJobs.includes(it.job)).length;
+    w.notifications = `<div id="dash-notif-card" onclick="goVoicemails()" style="background:${notifCount > 0 ? "#f5f3ff" : "var(--surface)"};border:1px solid ${notifCount > 0 ? "transparent" : "var(--border)"};border-radius:12px;box-shadow:var(--shadow);padding:9px 10px;cursor:pointer;">
+        <div style="font-size:11px;color:${notifCount > 0 ? "#7c3aed" : "var(--muted)"};font-weight:600;">🔔 Notifications</div>
+        <div id="dash-notif-count" style="font-size:18px;font-weight:800;color:${notifCount > 0 ? "#6d28d9" : "var(--ink)"};margin-top:1px;">${notifCount}</div>
     </div>`;
 
     w.month_total = `<div onclick="document.getElementById('jobs-quote-filter').value='';goDashboard();" style="background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);padding:9px 10px;cursor:pointer;">
@@ -5501,10 +5734,12 @@ function stopBackgroundSync() {
 let _cachedCustomerUnreadCount = 0; // unread customer replies specifically — read synchronously by renderYourDay()
 
 async function computeNotificationBadge() {
+    const callSources = receptionistSetUp() ? ["web_form", "ai_receptionist", "voicemail", "missed_call"] : ["web_form"];
     const enquiryJobs = jobs.filter(j => !j.jobArchived &&
-        ["web_form", "ai_receptionist", "voicemail", "missed_call"].includes(j.source) &&
+        callSources.includes(j.source) &&
         (j.status || "enquiry") === "enquiry"
     );
+    const attention = notificationAttention().filter(it => !enquiryJobs.includes(it.job)).length;
 
     let unreadMsgCount = 0;
     try {
@@ -5522,7 +5757,7 @@ async function computeNotificationBadge() {
     } catch(e) { console.warn("Notification badge fetch failed:", e.message); }
 
     _cachedCustomerUnreadCount = unreadMsgCount;
-    return enquiryJobs.length + unreadMsgCount;
+    return enquiryJobs.length + attention + unreadMsgCount;
 }
 
 async function updateNotificationBadge() {
@@ -5693,6 +5928,9 @@ function renderDashboard() {
     empty.style.display = ""; // undo the loading state's display:none, or the empty state never shows again
     const query = (document.getElementById("jobs-search")?.value || "").toLowerCase().trim();
     const quoteFilter = document.getElementById("jobs-quote-filter")?.value || "";
+    // Search, filter and sort only once there's a list worth searching (5 jobs), or while one is in use
+    const ctl = document.getElementById("jobs-controls");
+    if (ctl) ctl.style.display = (jobsListBigEnough() || query || quoteFilter) ? "" : "none";
     const showingArchived = quoteFilter === "archived";
 
     let filtered = query ? jobs.filter(j =>
@@ -6044,7 +6282,7 @@ function goNewJob() {
     ["nj-name","nj-phone","nj-email","nj-address","nj-city","nj-postcode","nj-desc",]
         .forEach(id => document.getElementById(id).value = "");
     document.getElementById("nj-status").value = "enquiry";
-    document.getElementById("nj-supply").value = "customer";
+    setNewJobSupply("customer");
     document.getElementById("nj-worktype").value = "";
     const more = document.getElementById("nj-more");
     if (more) more.open = false;
@@ -6140,6 +6378,10 @@ function setStartScreen(v) {
 // changed without going into Settings. Shown on the app only, once there's an account (Dashboard
 // needs one). Switching also goes there; the other screen's link switches back.
 let _startSwitchJustSet = null;
+// A new tiler's Jobs list stays plain until it has 5 jobs: no search, filter, sort or start-screen line
+function jobsListBigEnough() {
+    try { return jobs.filter(j => !j.isDemo).length >= 5; } catch (_) { return true; }
+}
 function renderStartSwitches() {
     const cur = getStartScreen();
     const show = startScreenApplies() && !!currentUser;
@@ -6149,7 +6391,8 @@ function renderStartSwitches() {
         return `${opensHere}<a href="#" onclick="event.preventDefault();switchStartScreen('${other}')">Open on ${otherLabel} instead</a>`;
     };
     const jobsEl = document.getElementById("start-switch-jobs");
-    if (jobsEl) { jobsEl.style.display = show ? "" : "none"; if (show) jobsEl.innerHTML = line("jobs", "dashboard", "the Dashboard"); }
+    const showJobs = show && (jobsListBigEnough() || _startSwitchJustSet === "jobs");
+    if (jobsEl) { jobsEl.style.display = showJobs ? "" : "none"; if (showJobs) jobsEl.innerHTML = line("jobs", "dashboard", "the Dashboard"); }
     const homeEl = document.getElementById("start-switch-home");
     if (homeEl) { homeEl.style.display = show ? "" : "none"; if (show) homeEl.innerHTML = line("dashboard", "jobs", "Jobs"); }
 }
@@ -6340,6 +6583,21 @@ function firstEstimateStillToSend() {
     if (typeof isDemoAccount === "function" && isDemoAccount()) return false;
     return !getRealJobs().some(j => j.quoteSentAt);
 }
+// Who supplies the tiles, on New estimate: two buttons over the #nj-supply select createJob() reads
+function setNewJobSupply(v) {
+    const sel = document.getElementById("nj-supply");
+    if (!sel) return;
+    sel.value = v === "contractor" ? "contractor" : "customer";
+    document.querySelectorAll("#nj-supply-group [data-supply]").forEach(b => {
+        const on = b.dataset.supply === sel.value;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-checked", on ? "true" : "false");
+    });
+    const note = document.getElementById("nj-supply-note");
+    if (note) note.textContent = sel.value === "contractor"
+        ? "The tiles' cost goes into your price."
+        : "Tiles are left out of your price.";
+}
 // Open More details on the New Job form whenever something in it has been filled
 // (Paste from message, 📍, a saved customer, coming back to a half-typed form).
 function syncNewJobMore() {
@@ -6368,40 +6626,251 @@ function syncQuoteSendBar() {
     const bar = document.getElementById("quote-send-bar");
     if (!bar) return;
     const j = getJob();
-    const showBar = !!j && quoteScreenMode !== "invoice" && !j.quoteSentAt;
+    const inv = quoteScreenMode === "invoice";
+    const showBar = !!j && !inv && !j.quoteSentAt;
     bar.style.display = showBar ? "flex" : "none";
+    // One Send on screen: the big one until it's sent, then the header one (send again, or the invoice)
+    const head = document.getElementById("quote-send-btn");
+    if (head) head.style.display = showBar ? "none" : "";
+    // Convert to Invoice once the estimate has gone to the customer
+    const convert = document.getElementById("quote-convert-btn");
+    if (convert) convert.style.display = (!inv && j && (j.quoteSentAt || j.quoteToken && j.quoteStatus)) ? "" : "none";
+    updateQuoteSummary();
+}
+// The total at the top of the Estimate screen is read from the estimate as drawn (renderQuote),
+// so it can never differ from what the customer sees. The Options line says what's set underneath.
+function updateQuoteSummary() {
+    const out = document.getElementById("quote-output");
+    const totalEl = document.getElementById("quote-summary-total");
+    if (!out || !totalEl) return;
+    const rows = [...out.querySelectorAll(".quote-totals .quote-total-row")];
+    const grand = rows.find(r => r.classList.contains("quote-grand"));
+    totalEl.textContent = grand ? (grand.lastElementChild?.textContent || "") : "";
+    const inv = quoteScreenMode === "invoice";
+    const vatOn = document.getElementById("q-vat")?.value === "true";
+    const lab = document.getElementById("quote-summary-label");
+    if (lab) lab.textContent = inv ? "Invoice total" : "Estimate total";
+    const sub = document.getElementById("quote-summary-sub");
+    const j = getJob();
+    if (sub) sub.textContent = [j?.customerName || "", vatOn ? `inc. ${taxLabel()}` : `no ${taxLabel()}`].filter(Boolean).join(" · ");
+    const sum = document.getElementById("q-options-sum");
+    if (sum) {
+        const days = parseInt(document.getElementById("q-expiry")?.value) || 30;
+        const hide = document.getElementById("q-breakdown")?.value === "true";
+        sum.textContent = [vatOn ? `${taxLabel()} 20%` : `No ${taxLabel()}`, inv ? "" : `valid ${days} days`, hide ? "price only" : "breakdown shown"].filter(Boolean).join(" · ");
+    }
 }
 
-// Send asks for the business name the first time if it's not set
+// Before the tiler's first estimate goes out: are you VAT registered, and are these your prices?
+// TileIQ starts with VAT on and its own starting prices, so a first estimate could add 20% VAT a
+// tiler mustn't charge, or price at rates that aren't theirs. Asked once (settings.firstSendChecked),
+// only while no estimate has ever been sent, never in the demo or on a sample job. Nothing in the
+// maths changes: the answers are saved as the tiler's settings and, if a price changed, each room
+// of this estimate is saved again through the normal room form so it uses the confirmed price.
+// ── Quick forms during an estimate (Dec 2026) ──
+// One bottom sheet for everything TileIQ asks while an estimate is being made (business details,
+// VAT, prices): a title and short intro at the top, the boxes in the middle (they scroll if need
+// be), and "Save & continue" pinned at the bottom of what's visible, above the on-screen keyboard.
+// Errors show under the box they're about. Saving puts the tiler straight back where they were.
+function tqFormSheet({ id, title, intro = "", body, save = "Save & continue", cancel = "Not now", onSave, onCancel }) {
+    document.getElementById(id)?.remove();
+    const sheet = document.createElement("div");
+    sheet.id = id;
+    sheet.className = "tq-sheet";
+    sheet.innerHTML = `<div class="tq-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="${id}-title">
+        <div class="tq-sheet-body">
+            <div class="tq-sheet-title" id="${id}-title">${title}</div>
+            ${intro ? `<div class="tq-sheet-intro">${intro}</div>` : ""}
+            ${body}
+        </div>
+        <div class="tq-sheet-foot">
+            <button type="button" class="btn-primary tq-sheet-save">${save}</button>
+            ${cancel ? `<button type="button" class="tq-sheet-cancel">${cancel}</button>` : ""}
+        </div></div>`;
+    document.body.appendChild(sheet);
+    // Keep the sheet within the visible screen: when the keyboard opens, the visible area shrinks
+    // and the sheet (with its Save button) shrinks with it
+    const vv = window.visualViewport;
+    const fit = () => { if (!vv) return; sheet.style.height = vv.height + "px"; sheet.style.top = vv.offsetTop + "px"; };
+    fit();
+    vv?.addEventListener("resize", fit); vv?.addEventListener("scroll", fit);
+    const close = () => { vv?.removeEventListener("resize", fit); vv?.removeEventListener("scroll", fit); sheet.remove(); };
+    sheet.addEventListener("focusin", e => {
+        if (e.target.matches("input, select, textarea")) setTimeout(() => e.target.scrollIntoView({ block: "center", behavior: "smooth" }), 250);
+    });
+    const api = {
+        el: sheet, close,
+        $: sel => sheet.querySelector(sel),
+        // Show an error under a box (or clear it with no message)
+        error(fieldId, msg) {
+            const f = sheet.querySelector("#" + fieldId);
+            const holder = f?.closest(".tq-field") || f?.parentElement;
+            let e = holder?.querySelector(".tq-field-error");
+            if (!msg) { e?.remove(); f?.classList.remove("tq-invalid"); f?.removeAttribute("aria-invalid"); return; }
+            if (!e && holder) { e = document.createElement("div"); e.className = "tq-field-error"; e.setAttribute("role", "alert"); holder.appendChild(e); }
+            if (e) e.textContent = msg;
+            f?.classList.add("tq-invalid"); f?.setAttribute("aria-invalid", "true");
+        },
+    };
+    sheet.querySelector(".tq-sheet-save").onclick = () => onSave(api);
+    const doCancel = () => { close(); onCancel?.(); };
+    sheet.querySelector(".tq-sheet-cancel")?.addEventListener("click", doCancel);
+    sheet.addEventListener("click", e => { if (e.target === sheet) doCancel(); });
+    sheet.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("input")) { e.preventDefault(); onSave(api); } });
+    return api;
+}
+function tqField(id, label, input, hint = "") {
+    return `<div class="tq-field"><label for="${id}">${label}</label>${input}${hint ? `<div class="tq-field-hint">${hint}</div>` : ""}</div>`;
+}
+
+function firstSendCheckDue(j) {
+    if (!j || j.isDemo || settings.firstSendChecked) return false;
+    try { if (isDemoAccount()) return false; } catch (_) {}
+    return firstEstimateStillToSend();
+}
+function askFirstSendCheckThen(j, next, opts = {}) {
+    const supplying = (j.rooms || []).some(r => r.tileSupply !== "customer");
+    const sym = currencySymbol();
+    const start = { labourM2: numOr(settings.labourM2, 32), dayRate: numOr(settings.dayRate, 200), tilePrice: numOr(settings.tilePrice, 25) };
+    const money = (id, label, val, unit) => tqField(id, `${label} (${sym})`,
+        `<div class="tq-money"><input id="${id}" type="number" inputmode="decimal" step="0.01" min="0" value="${val}"><span>${unit}</span></div>`);
+    const answeredVat = opts.pricesOnly ? (settings.applyVat !== false) : null;
+    const f = tqFormSheet({
+        id: "first-send-sheet",
+        title: opts.pricesOnly ? "Are these your prices?" : "Before your first estimate goes out",
+        intro: opts.pricesOnly ? "Confirm or adjust your prices. Every estimate uses them, and you can change them later in Settings."
+            : "Two quick checks. You only do this once, and you can change them later in Settings.",
+        body: `${opts.pricesOnly ? "" : `<div class="tq-sheet-q">Are you ${taxLabel()} registered?</div>
+            <div class="tq-field" id="fs-vat-field"><div class="tq-choice">
+                <button type="button" id="fs-vat-yes" class="btn-secondary">Yes</button>
+                <button type="button" id="fs-vat-no" class="btn-secondary">No</button></div>
+                <div id="fs-vat-note" class="tq-field-hint"></div></div>
+            <div id="fs-vat-number-row" style="display:none;">${tqField("fs-vat-number", `${taxLabel()} number`,
+                `<input id="fs-vat-number" type="text" autocomplete="off" maxlength="20" value="${esc(settings.vatNumber || "")}" placeholder="e.g. GB123456789">`, "Shown on your estimates and invoices.")}</div>
+            <div class="tq-sheet-q">Are these your prices?</div>`}
+            ${money("fs-labour-m2", "Labour per m²", start.labourM2, "per m²")}
+            ${money("fs-day-rate", "Day rate", start.dayRate, "a day")}
+            ${supplying ? money("fs-tile-price", "Tile price per m²", start.tilePrice, "per m²") : ""}
+            <div class="tq-field-hint">Everything else (adhesive, grout, preparation) stays as it is in Settings → Pricing.</div>`,
+        onSave(api) {
+            let ok = true;
+            if (!opts.pricesOnly) {
+                if (vat === null) { api.error("fs-vat-yes", `Pick Yes or No for ${taxLabel()}.`); ok = false; }
+                const num = (api.$("#fs-vat-number")?.value || "").trim();
+                if (vat === true && !num) { api.error("fs-vat-number", `Add your ${taxLabel()} number, or pick No if you're not registered.`); ok = false; }
+                else if (vat === true && !/^[A-Z]{0,2}\s?[0-9A-Z][0-9A-Z\s]{5,15}$/i.test(num)) { api.error("fs-vat-number", `That doesn't look like a ${taxLabel()} number (e.g. GB123456789).`); ok = false; }
+                else api.error("fs-vat-number");
+            }
+            const now = {};
+            [["fs-labour-m2", "labourM2", "labour price"], ["fs-day-rate", "dayRate", "day rate"], ["fs-tile-price", "tilePrice", "tile price"]].forEach(([id, key, name]) => {
+                const el = api.$("#" + id);
+                if (!el) { now[key] = start[key]; return; }
+                const v = parseFloat(el.value);
+                if (el.value.trim() === "" || !isFinite(v) || v < 0) { api.error(id, `Enter a ${name} of 0 or more.`); ok = false; }
+                else if (v > 10000) { api.error(id, `That's a very high ${name}. Check it's right.`); ok = false; }
+                else { api.error(id); now[key] = v; }
+            });
+            if (!ok) { api.$(".tq-invalid")?.focus(); return; }
+            const changed = Object.keys(now).filter(k => now[k] !== start[k]);
+            const v = opts.pricesOnly ? answeredVat : vat;
+            const vatBefore = settings.applyVat !== false;
+            settings.applyVat = v;
+            if (!opts.pricesOnly && v) settings.vatNumber = (api.$("#fs-vat-number").value || "").trim();
+            if (now.labourM2 !== start.labourM2) { settings.labourM2 = now.labourM2; settings.labourM2Wall = now.labourM2; settings.labourM2Floor = now.labourM2; }
+            if (now.dayRate !== start.dayRate) settings.dayRate = now.dayRate;
+            if (now.tilePrice !== start.tilePrice) settings.tilePrice = now.tilePrice;
+            // From the guide only the prices were asked, so the VAT question still comes before the first send
+            if (opts.pricesOnly) settings.pricesConfirmed = true; else settings.firstSendChecked = true;
+            portfolioSaveSettings();
+            try { TQA.track("first_send_check", { vat_registered: v, prices_changed: changed.join(",") || "none", where: opts.pricesOnly ? "guide" : "first_send" }); } catch (_) {}
+            api.close();
+            // Back on the estimate with the confirmed VAT and prices (keeping its validity and breakdown
+            // choices), then on to whatever comes next
+            if (opts.inRoom) { next(); return; }   // back in the room form: its total updates with the new price
+            const onQuote = !document.getElementById("screen-quote")?.classList.contains("hidden");
+            const keep = { expiry: document.getElementById("q-expiry")?.value, breakdown: document.getElementById("q-breakdown")?.value };
+            if (changed.length) {
+                repriceJobRooms(j, start.dayRate, now.dayRate);
+                goQuote();
+                if (keep.expiry) document.getElementById("q-expiry").value = keep.expiry;
+                if (keep.breakdown && document.getElementById("q-breakdown")) document.getElementById("q-breakdown").value = keep.breakdown;
+            } else if (!onQuote) goQuote();
+            const q = document.getElementById("q-vat");
+            if (q && vatBefore !== v) q.value = v ? "true" : "false";
+            try { renderQuote(); syncQuoteSendBar(); } catch (_) {}
+            next();
+        },
+    });
+    let vat = null; // must answer: true = registered, false = not
+    const pick = v => {
+        vat = v;
+        const yes = f.$("#fs-vat-yes"), no = f.$("#fs-vat-no");
+        yes.classList.toggle("btn-primary", v === true); yes.classList.toggle("btn-secondary", v !== true);
+        no.classList.toggle("btn-primary", v === false); no.classList.toggle("btn-secondary", v !== false);
+        f.$("#fs-vat-number-row").style.display = v ? "" : "none";
+        f.error("fs-vat-yes");
+        f.$("#fs-vat-note").textContent = v ? `${taxLabel()} at 20% is added to your estimates.` : `No ${taxLabel()} is added to your estimates.`;
+        if (!v) f.error("fs-vat-number");
+    };
+    if (!opts.pricesOnly) { f.$("#fs-vat-yes").onclick = () => pick(true); f.$("#fs-vat-no").onclick = () => pick(false); }
+    f.$(".tq-sheet-save").id = "fs-go";
+    f.$(".tq-sheet-cancel").id = "fs-cancel";
+}
+// Save each room of a job again through the room form, so it's priced with the current settings
+// exactly as if the tiler had opened it and tapped Save. A day-rate room still on the old day rate
+// moves to the new one; anything the tiler typed into the room itself is kept.
+function repriceJobRooms(j, oldDayRate, newDayRate) {
+    const keepId = currentJobId;
+    currentJobId = j.id;
+    (j.rooms || []).forEach((room, idx) => {
+        try {
+            goEditRoom(idx);
+            if (room.labourType === "day" && Number(room.dayRate) === Number(oldDayRate)) {
+                const dr = document.getElementById("rm-dayrate"); if (dr) dr.value = newDayRate;
+            }
+            saveRoom();
+        } catch (e) { console.warn("reprice room", idx, e.message); }
+    });
+    currentJobId = keepId || j.id;
+}
+
+// Send asks for the business name the first time if it's not set, with the phone and email
+// (optional) in the same sheet, so the customer knows who it's from and how to reach them
 function askBusinessNameThen(next) {
     if ((settings.companyName || "").trim() || isDemoAccount()) { next(); return; }
-    document.getElementById("biz-name-sheet")?.remove();
-    const sheet = document.createElement("div");
-    sheet.id = "biz-name-sheet";
-    sheet.style.cssText = "position:fixed;inset:0;z-index:99995;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;";
-    sheet.innerHTML = `<div style="width:100%;background:var(--surface);border-radius:18px 18px 0 0;padding:20px 18px calc(env(safe-area-inset-bottom,0px) + 18px);box-sizing:border-box;">
-        <div style="font-size:18px;font-weight:800;color:var(--ink);margin-bottom:6px;">Your business name</div>
-        <div style="font-size:14px;color:var(--muted);line-height:1.5;margin-bottom:12px;">It goes at the top of the estimate your customer sees. You can add your logo and details later in Settings.</div>
-        <input id="biz-name-input" type="text" maxlength="80" autocomplete="organization" placeholder="e.g. Smith Tiling" style="width:100%;box-sizing:border-box;margin-bottom:12px;font-size:16px;">
-        <button type="button" id="biz-name-go" class="btn-primary" style="width:100%;padding:14px;font-size:16px;margin-bottom:8px;">Continue</button>
-        <button type="button" id="biz-name-cancel" class="btn-secondary" style="width:100%;padding:12px;">Cancel</button></div>`;
-    document.body.appendChild(sheet);
-    const input = sheet.querySelector("#biz-name-input");
-    setTimeout(() => input.focus(), 50);
-    const go = () => {
-        const v = input.value.trim();
-        if (!v) { input.focus(); input.style.borderColor = "var(--red)"; return; }
-        settings.companyName = v;
-        portfolioSaveSettings();
-        try { TQA.track("business_name_set", { where: "first_send" }); } catch (_) {}
-        sheet.remove();
-        try { renderQuote(); } catch (_) {}
-        next();
-    };
-    sheet.querySelector("#biz-name-go").onclick = go;
-    input.addEventListener("keydown", e => { if (e.key === "Enter") go(); });
-    sheet.querySelector("#biz-name-cancel").onclick = () => sheet.remove();
-    sheet.addEventListener("click", e => { if (e.target === sheet) sheet.remove(); });
+    askBusinessDetails(next, "first_send");
+}
+function askBusinessDetails(next, where = "guide") {
+    const f = tqFormSheet({
+        id: "biz-name-sheet",
+        title: "Your business details",
+        intro: "They go at the top of the estimate your customer sees. You can add your logo later in Settings.",
+        body: tqField("biz-name-input", "Business name", `<input id="biz-name-input" type="text" maxlength="80" autocomplete="organization" placeholder="e.g. Smith Tiling" value="${esc(settings.companyName || "")}">`)
+            + tqField("biz-phone-input", "Phone <span class=\"tq-opt\">(optional)</span>", `<input id="biz-phone-input" type="tel" maxlength="30" autocomplete="tel" placeholder="e.g. 07700 900123" value="${esc(settings.companyPhone || "")}">`)
+            + tqField("biz-email-input", "Email <span class=\"tq-opt\">(optional)</span>", `<input id="biz-email-input" type="email" maxlength="120" autocomplete="email" placeholder="e.g. hello@smithtiling.co.uk" value="${esc(settings.companyEmail || "")}">`),
+        onSave(api) {
+            const name = api.$("#biz-name-input").value.trim();
+            const phone = api.$("#biz-phone-input").value.trim();
+            const email = api.$("#biz-email-input").value.trim();
+            let ok = true;
+            if (!name) { api.error("biz-name-input", "Add your business name (or your own name)."); ok = false; } else api.error("biz-name-input");
+            if (phone && (phone.replace(/\D/g, "").length < 7 || /[^\d\s+()-]/.test(phone))) { api.error("biz-phone-input", "That doesn't look like a phone number."); ok = false; } else api.error("biz-phone-input");
+            if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { api.error("biz-email-input", "That doesn't look like an email address."); ok = false; } else api.error("biz-email-input");
+            if (!ok) { api.$(".tq-invalid")?.focus(); return; }
+            settings.companyName = name;
+            if (phone) settings.companyPhone = phone;
+            if (email) settings.companyEmail = email;
+            portfolioSaveSettings();
+            try { TQA.track("business_name_set", { where, phone: !!phone, email: !!email }); } catch (_) {}
+            api.close();
+            try { renderQuote(); } catch (_) {}
+            next();
+        },
+        cancel: "Cancel",
+    });
+    f.$(".tq-sheet-save").id = "biz-name-go";
+    f.$(".tq-sheet-cancel").id = "biz-name-cancel";
+    setTimeout(() => { const el = f.$(settings.companyName ? "#biz-phone-input" : "#biz-name-input"); try { el.focus(); } catch (_) {} }, 50);
 }
 
 function findSampleJob() {
@@ -7173,19 +7642,62 @@ async function goInbox() {
     }
     loadSupportThread(accessToken);
     updateInboxBadge();
+    SupportLive.start();
 }
 
-async function loadSupportThread(accessToken) {
+// ── Live chat with Kevin in the Inbox: while the Inbox is open, new replies appear by themselves,
+// and the line under "Support" says whether Kevin is online (admin → Support switch). ──
+const SupportLive = (() => {
+    const EVERY_MS = 5000, STOP_AFTER_MS = 30 * 60 * 1000;
+    let timer = null, startedAt = 0, lastIds = "";
+    // { online, next }: next is when his set hours start again, e.g. "tomorrow at 6pm"
+    async function status() {
+        try {
+            const r = await fetch(`${AI_PROXY_URL}/api/support/status`);
+            const d = await r.json();
+            return { online: !!d.online, next: typeof d.next === "string" ? d.next : null };
+        } catch (_) { return { online: false, next: null }; }
+    }
+    function showStatus(st) {
+        const el = document.getElementById("inbox-support-status");
+        if (!el) return;
+        if (st.online) el.innerHTML = '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:6px;"></span>Kevin is online now. Replies usually come in a few minutes, right here.';
+        else el.textContent = (st.next ? `Kevin is next online ${st.next}. ` : "") + "He'll reply here, usually the same day. You'll get a notification if they're turned on.";
+    }
+    async function tick() {
+        timer = null;
+        if (_currentScreen !== "screen-inbox" || Date.now() - startedAt > STOP_AFTER_MS) return;
+        if (document.visibilityState !== "hidden") await loadSupportThread(_inboxAccessToken(), { quiet: true });
+        timer = setTimeout(tick, EVERY_MS);
+    }
+    return {
+        async start() {
+            startedAt = Date.now();
+            if (!timer) timer = setTimeout(tick, EVERY_MS);
+            showStatus(await status());
+        },
+        stop() { if (timer) clearTimeout(timer); timer = null; },
+        status,
+        seen(ids) { const changed = ids !== lastIds; lastIds = ids; return changed; },
+        _tick: () => tick()
+    };
+})();
+
+async function loadSupportThread(accessToken, { quiet = false } = {}) {
     const thread = document.getElementById("inbox-support-thread");
     if (!thread) return;
-    thread.innerHTML = '<div style="text-align:center;padding:16px;color:var(--muted);font-size:13px;">Loading…</div>';
+    if (!quiet) thread.innerHTML = '<div style="text-align:center;padding:16px;color:var(--muted);font-size:13px;">Loading…</div>';
     try {
         const resp = await fetch(`${AI_PROXY_URL}/api/support/conversation`, {
             headers: { "Authorization": "Bearer " + accessToken }
         });
         const data = await resp.json().catch(() => ({}));
+        if (quiet && !resp.ok) return;                     // a missed check: keep what's shown
         const messages = data.messages || [];
         const conversation = data.conversation;
+        const changed = SupportLive.seen(messages.map(m => m.id).join(","));
+        if (quiet && !changed) return;                     // nothing new: leave the screen alone
+        const nearBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 160;
         if (!messages.length) {
             thread.innerHTML = '<div style="text-align:center;padding:16px;color:var(--muted);font-size:13px;">No messages yet — ask us anything below.</div>';
         } else {
@@ -7193,11 +7705,15 @@ async function loadSupportThread(accessToken) {
                 <div id="support-msg-${m.id}" style="display:flex;${m.sender === "admin" ? "justify-content:flex-start;" : "justify-content:flex-end;"}margin-bottom:8px;gap:6px;">
                     ${m.sender === "admin" ? "" : `<button onclick="deleteSupportMessage('${m.id}')" title="Delete" style="background:none;border:none;color:var(--muted);font-size:14px;cursor:pointer;padding:0;align-self:flex-end;">🗑</button>`}
                     <div style="max-width:80%;background:${m.sender === "admin" ? "var(--surface)" : "var(--amber-lt)"};border:1px solid var(--border);border-radius:12px;padding:8px 12px;">
-                        <div style="font-size:14px;color:var(--ink);white-space:pre-wrap;">${esc(m.body || "")}</div>
-                        <div style="font-size:11px;color:var(--muted);margin-top:4px;">${m.sender === "admin" ? "TileIQ Support" : "You"} · ${new Date(m.created_at).toLocaleDateString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</div>
+                        ${m.kind === "transcript"
+                            ? `<details><summary style="font-size:13px;color:var(--muted);cursor:pointer;">📎 Help chat you shared with Kevin</summary><div style="font-size:13px;color:var(--ink);white-space:pre-wrap;margin-top:6px;">${esc(m.body || "")}</div></details>`
+                            : `<div style="font-size:14px;color:var(--ink);white-space:pre-wrap;">${esc(m.body || "")}</div>`}
+                        <div style="font-size:11px;color:var(--muted);margin-top:4px;">${m.sender === "admin" ? "Kevin · TileIQ" : "You"} · ${new Date(m.created_at).toLocaleDateString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</div>
                     </div>
                     ${m.sender === "admin" ? `<button onclick="deleteSupportMessage('${m.id}')" title="Delete" style="background:none;border:none;color:var(--muted);font-size:14px;cursor:pointer;padding:0;align-self:flex-end;">🗑</button>` : ""}
                 </div>`).join("");
+            // A new message while they're reading the latest: keep the newest in view
+            if (quiet && nearBottom) thread.lastElementChild?.scrollIntoView({ block: "end", behavior: "smooth" });
         }
         if (conversation?.id) {
             fetch(`${AI_PROXY_URL}/api/support/read`, {
@@ -9122,8 +9638,25 @@ function renderJobQuoteButton(job) {
     const invoiceNext = job.quoteStatus === "accepted" && job.status === "complete";
     btn.textContent = invoiceNext ? "Invoice →" : "Estimate →";
     btn.onclick = invoiceNext ? () => convertToInvoice(true) : () => goQuote();
+    // Copy as a New Option once there's an estimate out (or it's already one of a set of options)
     const copyBtn = document.getElementById("job-copy-quote-btn");
-    if (copyBtn) copyBtn.style.display = (job.rooms || []).length ? "" : "none";
+    const sent = !!(job.quoteSentAt || job.quoteToken);
+    if (copyBtn) copyBtn.style.display = ((job.rooms || []).length && (sent || job.quoteOption)) ? "" : "none";
+    renderJobStageCards(job);
+}
+// End-of-job cards wait for the end of the job: Finished Photos and Portfolio show once the work
+// is booked or under way (Scheduled, In progress, Complete), or when the job already has finished
+// photos or a portfolio project. Job Photos (for the tiler's own reference) always shows.
+const JOB_LATE_STAGES = ["scheduled", "in_progress", "complete"];
+function jobAtLateStage(job) {
+    return JOB_LATE_STAGES.includes(job?.status) || (Array.isArray(job?.finishedPhotos) && job.finishedPhotos.length > 0) || !!job?.portfolioProjectId;
+}
+function renderJobStageCards(job) {
+    const late = jobAtLateStage(job) || !!job?.isDemo;
+    ["finished-photos-card", "portfolio-job-card"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = late ? "" : "none";
+    });
 }
 
 function renderJobView() {
@@ -9654,7 +10187,35 @@ function setLabourType(type) {
     document.getElementById("ltbtn-m2").classList.toggle("ltbtn-active",  type === "m2");
     document.getElementById("ltbtn-day").classList.toggle("ltbtn-active", type === "day");
     document.getElementById("labour-day-opts").classList.toggle("hidden", type !== "day");
+    document.getElementById("labour-m2-opts")?.classList.toggle("hidden", type !== "m2");
     rmCalc();
+}
+// Labour £/m²: show the rate this room is priced at. It's the tiler's labour price (walls and
+// floors can differ) times the tile type's rate in Settings (porcelain, stone and mosaic take
+// longer to fit) — the same numbers calcSurface uses, shown, not changed.
+function renderLabourM2Info() {
+    const el = document.getElementById("labour-m2-info");
+    if (!el) return;
+    const S = settings, sym = currencySymbol();
+    const tileSel = { floor: ["rm-f-tile-type"], wall: ["rm-w-tile-type"], room: ["rm-tile-type", "rm-r-ftile-type"], shower: ["rm-sh-tile-type"] }[currentSurfType] || [];
+    const kinds = currentSurfType === "room" ? [["Walls", "wall", tileSel[0]], ["Floor", "floor", tileSel[1] || tileSel[0]]]
+        : currentSurfType === "floor" ? [["", "floor", tileSel[0]]] : [["", "wall", tileSel[0]]];
+    const fmt = v => `${sym}${(Math.round(v * 100) / 100).toFixed(2).replace(/\.00$/, "")}`;
+    const rows = kinds.map(([label, kind, selId]) => {
+        const base = kind === "wall" ? numOr(S.labourM2Wall, numOr(S.labourM2, 35)) : numOr(S.labourM2Floor, numOr(S.labourM2, 28));
+        const tt = document.getElementById(selId)?.value || "ceramic";
+        const mult = S.tileRates ? (S.tileRates[tt] || 1.0) : 1.0;
+        const name = (TILE_TYPE_LABELS[tt] || tt).toLowerCase();
+        const how = mult !== 1 ? ` <span class="labour-m2-why">(your ${fmt(base)} × ${mult} for ${esc(name)})</span>` : "";
+        return `<div class="labour-m2-row">${label ? `<b>${label}:</b> ` : ""}<b>${fmt(base * mult)} per m²</b>${how}</div>`;
+    });
+    el.innerHTML = rows.join("") + `<div class="labour-m2-note">From your prices${S.labourMarkup ? ", plus your markup" : ""}.</div>`;
+}
+// "Change my labour price" in a room: the same prices form as the estimate, then back to the room
+function changeLabourPriceFromRoom() {
+    const j = getJob();
+    if (!j) return;
+    askFirstSendCheckThen(j, () => { rmCalc(); }, { pricesOnly: true, inRoom: true });
 }
 
 // Reads a number that may legitimately be 0 (e.g. "no labour", "adhesive
@@ -10190,6 +10751,10 @@ function goAddRoom() {
     clearRoomInputs();
     setLabourType("m2");
     rmSelectType("room");
+    rmResetWastageLines();
+    // The job's first room: nothing picked yet, so the tiler chooses Floor, Walls, Full Room or Shower
+    // and the measurements for that appear. Later rooms open on Full Room as before.
+    if (!(job?.rooms || []).length) rmSetTypeChosen(false);
     show("screen-room");
     // Opens at the top ("What are you tiling?"). The room name is optional and now last on the
     // screen, so it's no longer focused on opening: that scrolled to the bottom and raised the keyboard.
@@ -10234,6 +10799,7 @@ function goAddRoomFromEnquiry() {
     // Select surface type
     const surfType = hasFloor && hasWalls ? "room" : hasFloor ? "floor" : hasWalls ? "wall" : "room";
     rmSelectType(surfType);
+    rmResetWastageLines();
 
     // Default room height to 2.4m so rmCalc can run without tiler entering it
     if (surfType === "room") {
@@ -10342,6 +10908,8 @@ function goEditRoom(idx) {
     renderDeducts();
     rmUpdateOptionsBadge();
     rmCalc();
+    rmResetWastageLines();
+    rmChecklistRefresh();
     show("screen-room");
 }
 
@@ -10355,6 +10923,9 @@ function rmSelectType(type, isEdit) {
     syncRoomJumpNavOffset();
     rmVisitedSections = new Set();
     rmActiveSection = null;
+    rmOpenSections = new Set();
+    rmJumpShowAll = !!isEdit;   // editing a saved room shows every section, as before
+    rmSetTypeChosen(true);
     renderRoomJumpNav();
     renderRoomSummary();
     // Close all collapsible panels when switching type
@@ -10434,7 +11005,8 @@ function rmToggleFloor() {
     const show = document.getElementById("rm-r-inclfloor").checked;
     document.getElementById("rm-r-floor-opts").style.display = show ? "" : "none";
     // Floor sections leave/rejoin the jump nav; close one that was open
-    if (!show && RM_ROOM_FLOOR_KEYS.includes(rmActiveSection)) { closeCollapse(rmActiveSection); rmActiveSection = null; }
+    if (!show) RM_ROOM_FLOOR_KEYS.forEach(k => { if (rmOpenSections.has(k)) { closeCollapse(k); rmOpenSections.delete(k); } });
+    if (!show && RM_ROOM_FLOOR_KEYS.includes(rmActiveSection)) rmActiveSection = [...rmOpenSections].pop() || null;
     renderRoomJumpNav(); renderRoomSummary(); syncRoomSectionCards();
     rmCalc();
 }
@@ -10650,12 +11222,14 @@ function restoreRoomInputs(room) {
     } else if (currentSurfType === "floor" && floors.length) {
         // Same fix as rRealDims above — a genuinely square floor shouldn't be
         // treated as fake/derived just because length equals width.
-        const fRealDims = (floors[0].length||0) > 0 && (floors[0].width||0) > 0;
+        const fRealDims = (floors[0].length||0) > 0 && (floors[0].width||0) > 0 && !["area", "sketch"].includes(floors[0].measuredBy);
         if (fRealDims) {
             set("rm-f-length", floors[0].length);
             set("rm-f-width",  floors[0].width);
         } else if ((floors[0].area||0) > 0) {
             set("rm-f-area-direct", floors[0].area);
+            const el = document.getElementById("rm-f-area-direct");
+            if (el) { if (floors[0].measuredBy === "sketch") el.dataset.sketched = "1"; else delete el.dataset.sketched; }
         }
         if (floors[0].wastage !== undefined) set("rm-f-wastage", floors[0].wastage);
         set("rm-f-tilew",  floors[0].tileW);
@@ -10680,12 +11254,14 @@ function restoreRoomInputs(room) {
     } else if (currentSurfType === "wall" && walls.length) {
         // Same fix again — a wall exactly as tall as it is wide shouldn't be
         // treated as fake/derived either.
-        const wRealDims = (walls[0].width||0) > 0 && (walls[0].height||0) > 0;
+        const wRealDims = (walls[0].width||0) > 0 && (walls[0].height||0) > 0 && !["area", "sketch"].includes(walls[0].measuredBy);
         if (wRealDims) {
             set("rm-w-width",  walls[0].width);
             set("rm-w-height", walls[0].height);
         } else if ((walls[0].area||0) > 0) {
             set("rm-w-area-direct", walls[0].area);
+            const el = document.getElementById("rm-w-area-direct");
+            if (el) { if (walls[0].measuredBy === "sketch") el.dataset.sketched = "1"; else delete el.dataset.sketched; }
         }
         set("rm-w-tilew",  walls[0].tileW);
         set("rm-w-tileh",  walls[0].tileH);
@@ -11663,6 +12239,7 @@ function buildSurfaces() {
         const fTrayD     = fTray ? (parseFloat(document.getElementById("rm-f-tray-d")?.value) || 0) : 0;
         const fTanking = cb("rm-f-tanking") || (fWetRoom && cb("rm-f-wetroom-tanking"));
         return [{ type:"floor", label: fWetRoom ? "Wet Room Floor" : "Floor", length:L||Math.sqrt(fAreaActual), width:W||Math.sqrt(fAreaActual),
+            measuredBy: rmMeasuredBy("f", L > 0 && W > 0),   // how it was measured, so editing reopens the same way (not used in any price)
             tileCostOverride: fTileCost,
             wastage: isNaN(fWastage) ? 10 : fWastage,
             tileW:   g("rm-f-tilew") || 600,
@@ -11700,6 +12277,7 @@ function buildSurfaces() {
         return [{ type:"wall", label:"Wall",
             tileCostOverride: wTileCost,
             width:W||Math.sqrt(wAreaActual), height:H||Math.sqrt(wAreaActual),
+            measuredBy: rmMeasuredBy("w", W > 0 && H > 0),
             wastage: isNaN(wWastage) ? 12 : wWastage,
             tileW:   g("rm-w-tilew") || 300,
             tileH:   g("rm-w-tileh") || 600,
@@ -12219,7 +12797,10 @@ const RM_JUMP_SECTIONS = {
     shower: [["shower-wall-tile","Wall Tiles"], ["shower-wall-prep","Wall Prep"], ["shower-floor-opts","Wetroom Tray"], ["niches-sh","Niches"], ["sealant-sh","Sealant"], ["extrawork-sh","Extra Work"], ["shower-extra","+ Floors / Walls"]],
 };
 let rmVisitedSections = new Set(); // top-level sections the tiler has opened + moved on from
-let rmActiveSection = null;        // top-level section currently open, if any
+let rmActiveSection = null;        // top-level section opened most recently, if any
+// What's included (Dec 2026): several sections can be open together, so a tiler can tap Tile, Prep
+// and Extra Work in turn and fill them all in. Tapping an open one's button closes it again.
+let rmOpenSections = new Set();
 
 const RM_ROOM_FLOOR_KEYS = ["room-floor-tile","room-floor-prep","ufh-r","wetroom-r"];
 function rmJumpSectionsForCurrentType() {
@@ -12240,20 +12821,16 @@ function toggleCollapse(key) {
     const isTopLevel = rmJumpKeysForCurrentType().includes(key);
     const isHidden = panel.classList.contains("hidden");
     if (isHidden) {
-        // Opening — close siblings in the same group first
-        for (const group of Object.values(COLLAPSE_GROUPS)) {
+        // Opening — close siblings in the same group first (not for What's included sections,
+        // which can be open together)
+        for (const group of (isTopLevel ? [] : Object.values(COLLAPSE_GROUPS))) {
             if (group.includes(key)) {
                 group.forEach(k => { if (k !== key) closeCollapse(k); });
                 break;
             }
         }
-        // One top-level section open at a time — the previous one collapses
-        // into a breadcrumb (marked visited) as soon as you move to another.
-        if (isTopLevel && rmActiveSection && rmActiveSection !== key) {
-            closeCollapse(rmActiveSection);
-            rmVisitedSections.add(rmActiveSection);
-        }
-        if (isTopLevel) rmActiveSection = key;
+        // Several top-level sections can be open together; each one opened is remembered
+        if (isTopLevel) { rmActiveSection = key; rmOpenSections.add(key); }
         panel.classList.remove("hidden");
         if (arrow) arrow.textContent = "▾";
         if (toggle) toggle.classList.add("active");
@@ -12263,7 +12840,8 @@ function toggleCollapse(key) {
         if (toggle) toggle.classList.remove("active");
         if (isTopLevel) {
             rmVisitedSections.add(key);
-            if (rmActiveSection === key) rmActiveSection = null;
+            rmOpenSections.delete(key);
+            if (rmActiveSection === key) rmActiveSection = [...rmOpenSections].pop() || null;
         }
     }
     if (isTopLevel) { renderRoomJumpNav(); renderRoomSummary(); }
@@ -12294,14 +12872,14 @@ function syncRoomSectionCards() {
         // active" — every top-level header row stays hidden until its own
         // blue jump-nav button is tapped, rather than sitting there restating
         // the same label the button above it already shows.
-        toggle.classList.toggle("hidden", key !== rmActiveSection);
+        toggle.classList.toggle("hidden", !rmOpenSections.has(key));
         const card = toggle.closest(".form-card");
         if (!card) return;
         if (!cardKeys.has(card)) cardKeys.set(card, []);
         cardKeys.get(card).push(key);
     });
     cardKeys.forEach((keysInCard, card) => {
-        card.classList.toggle("hidden", !keysInCard.includes(rmActiveSection));
+        card.classList.toggle("hidden", !keysInCard.some(k => rmOpenSections.has(k)));
     });
 }
 
@@ -12315,23 +12893,232 @@ function jumpToSection(key) {
     document.getElementById("collapse-toggle-" + key)?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-// Re-renders the jump-nav for the current room type: untouched sections are
-// plain chips, the one currently open is highlighted, and anything the
-// tiler's already been into and moved on from shows as a done breadcrumb.
-function renderRoomJumpNav() {
+// "What's involved in this job?" (Dec 2026): the room's sections as a tick list in plain English,
+// grouped Tiles / Preparation / Installation / Finishing / Other. The same sections and boxes as
+// before: each section's own details are moved under its line, so ticking opens them right there.
+// The tile details are always part of the price, so they're a row that opens rather than a tick.
+// Unticking a section takes it out of the price (its boxes go back to how a new room starts).
+const RM_CHECKLIST = {
+    room: [
+        ["Tiles", [["walltiles", "Wall tiles: size, type and price", "tile"], ["room-floor-tile", "Floor tiles: size, type and price", "tile"]]],
+        ["Preparation", [["room-wall-prep", "Wall preparation"], ["room-floor-prep", "Floor preparation"]]],
+        ["Installation", [["ufh-r", "Underfloor heating"], ["wetroom-r", "Wet room tray"], ["niches-r", "Niches (shelves set into the wall)"]]],
+        ["Finishing", [["sealant", "Silicone sealant"], ["trim", "Tile trim"]]],
+        ["Other", [["extrawork", "Extra work, e.g. removing old tiles"], ["room-extra-floors", "Another floor area"], ["room-extra-walls", "Another wall area"]]],
+    ],
+    floor: [
+        ["Tiles", [["floor-tile", "Tiles: size, type and price", "tile"]]],
+        ["Preparation", [["floor-prep", "Floor preparation"]]],
+        ["Installation", [["ufh-f", "Underfloor heating"], ["wetroom-f", "Wet room tray"]]],
+        ["Finishing", [["sealant-f", "Silicone sealant"], ["trim-f", "Tile trim"]]],
+        ["Other", [["extrawork-f", "Extra work, e.g. removing old tiles"], ["floor-extra", "Another floor area"]]],
+    ],
+    wall: [
+        ["Tiles", [["wall-tile", "Tiles: size, type and price", "tile"]]],
+        ["Preparation", [["wall-prep", "Wall preparation"]]],
+        ["Installation", [["niches-w", "Niches (shelves set into the wall)"]]],
+        ["Finishing", [["sealant-w", "Silicone sealant"], ["trim-w", "Tile trim"]]],
+        ["Other", [["extrawork-w", "Extra work, e.g. removing old tiles"], ["wall-extra", "Another wall area"]]],
+    ],
+    shower: [
+        ["Tiles", [["shower-wall-tile", "Wall tiles: size, type and price", "tile"]]],
+        ["Preparation", [["shower-wall-prep", "Wall preparation and tanking"]]],
+        ["Installation", [["shower-floor-opts", "Shower floor and wet room tray"], ["niches-sh", "Niches (shelves set into the wall)"]]],
+        ["Finishing", [["sealant-sh", "Silicone sealant"]]],
+        ["Other", [["extrawork-sh", "Extra work, e.g. removing old tiles"], ["shower-extra", "Another floor or wall area"]]],
+    ],
+};
+// Sections switched on by one box: the others inside only count when it's ticked (the wet room
+// tray's own tanking box starts ticked, for example)
+const RM_MAIN_SWITCH = { "wetroom-r": "rm-r-wetroom", "wetroom-f": "rm-f-wetroom", "shower-floor-opts": "rm-sh-inclfloor", "ufh-r": "rm-r-ufh", "ufh-f": "rm-f-ufh" };
+const RM_SEALANT_SELECT = { "sealant": "rm-sealant-enabled", "sealant-f": "rm-f-sealant-enabled", "sealant-w": "rm-w-sealant-enabled", "sealant-sh": "rm-sh-sealant-enabled" };
+const RM_EXTRAWORK_ZONE = { "extrawork": "r", "extrawork-f": "f", "extrawork-w": "w", "extrawork-sh": "sh" };
+const RM_NICHE_ZONE = { "niches-r": "r", "niches-w": "w", "niches-sh": "sh" };
+const RM_EXTRA_SURFACES = { "room-extra-floors": ["floor"], "room-extra-walls": ["wall"], "floor-extra": ["floor"], "wall-extra": ["wall"], "shower-extra": ["floor", "wall"] };
+let rmJumpShowAll = false; // kept for older callers; the tick list always shows every line
+
+// Is this section part of the room's price right now?
+function rmSectionInUse(key) {
+    if (RM_SEALANT_SELECT[key]) return document.getElementById(RM_SEALANT_SELECT[key])?.value !== "false";
+    if (RM_EXTRAWORK_ZONE[key]) return (extraWorkItems[RM_EXTRAWORK_ZONE[key]] || []).some(it => (it.desc || "").trim() || parseFloat(it.cost) > 0);
+    if (RM_NICHE_ZONE[key]) return (niches[RM_NICHE_ZONE[key]] || []).length > 0;
+    if (RM_EXTRA_SURFACES[key]) {
+        const types = RM_EXTRA_SURFACES[key];
+        if (key.startsWith("room-")) return extraSurfaces.some(x => types.includes(x.type));
+        return currentSurfType === (key === "shower-extra" ? "shower" : key === "floor-extra" ? "floor" : "wall") && extraSurfaces.some(x => types.includes(x.type));
+    }
+    if (RM_MAIN_SWITCH[key]) return !!document.getElementById(RM_MAIN_SWITCH[key])?.checked;
+    // Anything ticked inside it (prep options, tanking), or a number typed into a
+    // box that starts empty (trim lengths, heating prices)
+    const panel = document.getElementById("collapse-panel-" + key);
+    if (!panel) return false;
+    return [...panel.querySelectorAll("input")].some(el => {
+        if (el.type === "checkbox") return el.checked;
+        if (el.type === "number") return !el.defaultValue && parseFloat(el.value) > 0;
+        return false;
+    });
+}
+// Take a section out of the price: nothing in it ticked, its boxes back to how they start
+function rmClearSection(key) {
+    if (RM_SEALANT_SELECT[key]) { const el = document.getElementById(RM_SEALANT_SELECT[key]); if (el) { el.value = "false"; el.dispatchEvent(new Event("change", { bubbles: true })); } return; }
+    if (RM_EXTRAWORK_ZONE[key]) { extraWorkItems[RM_EXTRAWORK_ZONE[key]] = []; renderExtraWork(RM_EXTRAWORK_ZONE[key]); return; }
+    if (RM_NICHE_ZONE[key]) { niches[RM_NICHE_ZONE[key]] = []; renderNiches(RM_NICHE_ZONE[key]); return; }
+    if (RM_EXTRA_SURFACES[key]) {
+        const types = RM_EXTRA_SURFACES[key];
+        extraSurfaces = extraSurfaces.filter(x => !types.includes(x.type));
+        try { renderExtraSurfaces(); } catch (_) {}
+        try { renderExtraSurfacesRoom(); } catch (_) {}
+        try { renderExtraSurfacesShower(); } catch (_) {}
+        return;
+    }
+    const panel = document.getElementById("collapse-panel-" + key);
+    if (!panel) return;
+    const els = [...panel.querySelectorAll("input, select")];
+    const main = RM_MAIN_SWITCH[key];
+    const reset = () => els.forEach(el => {
+        if (el.type === "checkbox" || el.type === "radio") el.checked = main ? (el.id === main ? false : el.defaultChecked) : false;
+        else if (el.tagName === "SELECT") { const d = [...el.options].find(o => o.defaultSelected) || el.options[0]; if (d) el.value = d.value; }
+        else if (el.type !== "hidden") el.value = el.defaultValue || "";
+    });
+    reset();
+    // Let each box's own handler tidy what it shows (e.g. the tray size row), then make sure
+    // nothing a handler ticked on the way stays ticked
+    els.filter(el => el.type === "checkbox" || el.tagName === "SELECT").forEach(el => { try { el.dispatchEvent(new Event("change", { bubbles: true })); } catch (_) {} });
+    reset();
+}
+function rmSetSealant(key, on) {
+    const el = document.getElementById(RM_SEALANT_SELECT[key]);
+    if (el && on && el.value === "false") { el.value = "true"; el.dispatchEvent(new Event("change", { bubbles: true })); }
+}
+
+// Build the list for the current room type once, and move each section's details under its line
+function rmBuildChecklist() {
     const container = document.getElementById("rm-jump-nav-" + currentSurfType);
+    if (!container || container.dataset.built === "1") return container;
+    const groups = RM_CHECKLIST[currentSurfType] || [];
+    container.classList.add("rm-checklist");
+    container.classList.remove("rm-jump-nav");   // not the old pinned bar of buttons
+    container.innerHTML = groups.map(([g, items]) => `<div class="rmc-group" data-group="${g}">
+        <div class="rmc-group-title">${g}</div>
+        ${items.map(([key, label, kind]) => `<div class="rmc-item${kind === "tile" ? " rmc-tile" : ""}" data-key="${key}">
+            <div class="rmc-row" onclick="rmChecklistTap('${key}', event)">
+                ${kind === "tile" ? `<span class="rmc-chev" aria-hidden="true">▸</span>` : `<span class="rmc-tick" role="checkbox" aria-checked="false"></span>`}
+                <span class="rmc-text"><span class="rmc-label">${label}</span><span class="rmc-sum"></span></span>
+                ${kind === "tile" ? "" : `<span class="rmc-chev" aria-hidden="true"></span>`}
+            </div>
+            <div class="rmc-slot" id="rmc-slot-${key}"></div>
+        </div>`).join("")}
+    </div>`).join("");
+    const emptied = new Set();
+    groups.forEach(([, items]) => items.forEach(([key]) => {
+        const toggle = document.getElementById("collapse-toggle-" + key);
+        const panel = document.getElementById("collapse-panel-" + key);
+        const slot = document.getElementById("rmc-slot-" + key);
+        if (!panel || !slot) return;
+        const card = (toggle || panel).closest(".form-card");
+        if (toggle) slot.appendChild(toggle);
+        slot.appendChild(panel);
+        if (card) emptied.add(card);
+    }));
+    // A card whose sections have all moved into the list has nothing left to show
+    emptied.forEach(card => {
+        const left = [...card.querySelectorAll("input, select, button, textarea, label")].some(el => !el.closest(".rmc-slot"));
+        if (!left) card.classList.add("rmc-moved-card");
+    });
+    container.dataset.built = "1";
+    return container;
+}
+// One line's details open at a time, so the list stays short; the others fold to a one-line summary
+function rmChecklistOpen(key) {
+    [...rmOpenSections].forEach(k => { if (k !== key) { closeCollapse(k); rmOpenSections.delete(k); } });
+    openCollapse(key); rmOpenSections.add(key); rmActiveSection = key;
+    setTimeout(() => document.querySelector(`.rmc-item[data-key="${key}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
+}
+// What a folded, ticked line says under it: what's been chosen, or that nothing has yet
+function rmSectionSummary(key) {
+    const money = v => `${currencySymbol()}${(parseFloat(v) || 0).toFixed(2).replace(/\.00$/, "")}`;
+    if (RM_SEALANT_SELECT[key]) return "Included";
+    if (RM_MAIN_SWITCH[key]) return document.getElementById(RM_MAIN_SWITCH[key])?.checked ? "Included" : "";
+    if (RM_EXTRAWORK_ZONE[key]) {
+        const it = (extraWorkItems[RM_EXTRAWORK_ZONE[key]] || []).filter(i => (i.desc || "").trim() || parseFloat(i.cost) > 0);
+        return it.map(i => `${(i.desc || "Extra work").trim()}${parseFloat(i.cost) > 0 ? " " + money(i.cost) : ""}`).join(", ");
+    }
+    if (RM_NICHE_ZONE[key]) { const n = (niches[RM_NICHE_ZONE[key]] || []).length; return n ? `${n} niche${n === 1 ? "" : "s"}` : ""; }
+    if (RM_EXTRA_SURFACES[key]) { const n = extraSurfaces.filter(x => RM_EXTRA_SURFACES[key].includes(x.type)).length; return n ? `${n} more area${n === 1 ? "" : "s"}` : ""; }
+    const panel = document.getElementById("collapse-panel-" + key);
+    if (!panel) return "";
+    const names = [...panel.querySelectorAll('input[type="checkbox"]:checked')].map(el => {
+        const lab = el.closest("label") || (el.id && panel.querySelector(`label[for="${el.id}"]`));
+        return (lab?.textContent || "").replace(/\s*\+?\s*[£$€].*$/s, "").replace(/\s+/g, " ").trim();
+    }).filter(Boolean);
+    const nums = [...panel.querySelectorAll('input[type="number"]')].filter(el => !el.defaultValue && parseFloat(el.value) > 0);
+    if (names.length) return names.join(", ");
+    if (nums.length) return "Set";
+    return "";
+}
+function rmChecklistTap(key, ev) {
+    const item = document.querySelector(`.rmc-item[data-key="${key}"]`);
+    if (!item) return;
+    const panel = document.getElementById("collapse-panel-" + key);
+    const open = panel && !panel.classList.contains("hidden");
+    const tile = item.classList.contains("rmc-tile");
+    const onTick = ev && ev.target && ev.target.classList && ev.target.classList.contains("rmc-tick");
+    const ticked = item.classList.contains("rmc-on");
+    if (tile || (ticked && !onTick)) {
+        // Tile details, or the words of a ticked line: just show or hide its details
+        if (open) { closeCollapse(key); rmOpenSections.delete(key); } else rmChecklistOpen(key);
+    } else if (!ticked) {
+        // Tick: it's in the job, and its details open under it
+        if (RM_SEALANT_SELECT[key]) rmSetSealant(key, true);
+        if (RM_MAIN_SWITCH[key]) { const m = document.getElementById(RM_MAIN_SWITCH[key]); if (m && !m.checked) { m.checked = true; m.dispatchEvent(new Event("change", { bubbles: true })); } }
+        item.classList.add("rmc-on");
+        rmChecklistOpen(key);
+        if (RM_EXTRAWORK_ZONE[key]) setTimeout(() => document.querySelector(`#extrawork-list-${RM_EXTRAWORK_ZONE[key]} input`)?.focus({ preventScroll: true }), 50);
+    } else {
+        // Untick: out of the price. Ask first if something had been filled in.
+        const label = item.querySelector(".rmc-label")?.textContent || "this";
+        if (rmSectionInUse(key) && !confirm(`Take "${label}" off this room? What you entered for it will be cleared.`)) return;
+        rmClearSection(key);
+        item.classList.remove("rmc-on");
+        closeCollapse(key); rmOpenSections.delete(key);
+        if (rmActiveSection === key) rmActiveSection = [...rmOpenSections].pop() || null;
+    }
+    rmCalc();
+    renderRoomJumpNav();
+    renderRoomSummary();
+}
+function rmChipTap(key) { rmChecklistTap(key); }
+function rmShowAllExtras() { renderRoomJumpNav(); }
+function renderRoomJumpNav() {
+    const container = rmBuildChecklist();
     if (!container) return;
-    const sections = rmJumpSectionsForCurrentType();
-    container.innerHTML = sections.map(([key, label]) => {
-        const isActive = key === rmActiveSection;
-        const isDone   = !isActive && rmVisitedSections.has(key);
-        const cls = isActive ? "rm-jump-active" : isDone ? "rm-jump-done" : "";
-        return `<button type="button" onclick="jumpToSection('${key}')" class="${cls}">${isDone ? "✓ " : ""}${label}</button>`;
-    }).join("");
-    // Chip text/wrapping just changed, which can change the nav's own height —
-    // re-measure so scroll-margin-top stays accurate for the next jump.
+    const keys = rmJumpKeysForCurrentType();
+    container.querySelectorAll(".rmc-item").forEach(item => {
+        const key = item.dataset.key;
+        item.style.display = keys.includes(key) ? "" : "none";        // e.g. floor lines when Include floor is off
+        const panel = document.getElementById("collapse-panel-" + key);
+        const open = !!panel && !panel.classList.contains("hidden");
+        const on = item.classList.contains("rmc-tile") ? false : (open || rmSectionInUse(key) || item.classList.contains("rmc-on"));
+        item.classList.toggle("rmc-on", on);
+        item.classList.toggle("rmc-open", open);
+        const tick = item.querySelector(".rmc-tick"); if (tick) tick.setAttribute("aria-checked", on ? "true" : "false");
+        const sum = item.querySelector(".rmc-sum");
+        if (sum) {
+            const text = on && !open ? rmSectionSummary(key) : "";
+            const todo = on && !open && !text && !item.classList.contains("rmc-tile");
+            sum.textContent = todo ? "Nothing chosen yet. Tap to choose" : text;
+            sum.classList.toggle("rmc-todo", todo);
+        }
+        const chev = item.querySelectorAll(".rmc-chev");
+        chev.forEach(c => { c.textContent = item.classList.contains("rmc-tile") || on ? (open ? "▾" : "▸") : ""; });
+    });
+    container.querySelectorAll(".rmc-group").forEach(g => {
+        g.style.display = [...g.querySelectorAll(".rmc-item")].some(i => i.style.display !== "none") ? "" : "none";
+    });
     syncRoomJumpNavOffset();
 }
+// A line that's been ticked stays ticked when another section changes it (e.g. editing a room)
+function rmChecklistRefresh() { try { renderRoomJumpNav(); } catch (_) {} }
 
 // Editable preview near the bottom of the form — everything set so far,
 // tap any row to jump straight back and change it.
@@ -12366,7 +13153,12 @@ function syncRoomJumpNavOffset() {
     const headerH = header ? header.offsetHeight : 0;
     if (header) document.documentElement.style.setProperty("--room-header-h", headerH + "px");
     const nav = document.getElementById("rm-jump-nav-" + currentSurfType);
-    const navH = (nav && !nav.closest(".hidden")) ? nav.offsetHeight : 0;
+    // The bar of What's included buttons stays pinned under the header while scrolling, unless it's
+    // tall enough to cover much of a small phone (all the buttons showing, several rows): then it
+    // scrolls with the page, so the options under it can always be reached.
+    if (nav) { nav.classList.remove("rm-jump-unpinned"); if (nav.offsetHeight > window.innerHeight * 0.22) nav.classList.add("rm-jump-unpinned"); }
+    const pinned = nav && !nav.classList.contains("rm-jump-unpinned") && !nav.classList.contains("rm-checklist");
+    const navH = (nav && pinned && !nav.closest(".hidden")) ? nav.offsetHeight : 0;
     document.documentElement.style.setProperty("--room-sticky-h", (headerH + navH) + "px");
 }
 
@@ -12582,7 +13374,130 @@ function toggleUfhPanel(mode) {
     if (panel) panel.classList.toggle("hidden", !cb?.checked);
 }
 
+// Wastage shows as one line ("Wastage 10% · change") and opens its box(es) on tap. Same boxes, same values.
+// How to measure a floor or wall (Dec 2026): Length × Width (Width × Height), Total m² or Sketch.
+// The maths is unchanged: length × width wins when both boxes are filled, otherwise the total m²
+// box is used (a sketch fills that box). So switching method puts the other method's numbers to one
+// side (rmMeasureStash) and brings them back when the tiler switches back; nothing typed is lost.
+const RM_MEASURE = {
+    f: { dims: ["rm-f-length", "rm-f-width"], area: "rm-f-area-direct", what: "floor", lw: "length × width" },
+    w: { dims: ["rm-w-width", "rm-w-height"], area: "rm-w-area-direct", what: "wall", lw: "width × height" },
+};
+let rmMeasureMethod = { f: "lw", w: "lw" };
+let rmMeasureStash = {};
+function rmShadowIds(id) { return [id, id + "-ft", id + "-ft2"].filter(x => document.getElementById(x)); }
+function rmStashFields(ids) {
+    ids.flatMap(rmShadowIds).forEach(id => { const el = document.getElementById(id); if (el && el.value !== "") { rmMeasureStash[id] = el.value; el.value = ""; } });
+}
+function rmUnstashFields(ids) {
+    ids.flatMap(rmShadowIds).forEach(id => { const el = document.getElementById(id); if (el && el.value === "" && rmMeasureStash[id] !== undefined) el.value = rmMeasureStash[id]; delete rmMeasureStash[id]; });
+}
+function rmSetMeasureMethod(pre, m, user, opts = {}) {
+    const c = RM_MEASURE[pre];
+    if (!c) return;
+    const prev = rmMeasureMethod[pre];
+    if (user && prev !== m) {
+        if (prev === "lw") { rmStashFields(c.dims); rmUnstashFields([c.area]); }
+        else if (m === "lw") { rmStashFields([c.area]); rmUnstashFields(c.dims); }
+        try { TQA.track("measure_method", { method: m, surface: c.what }); } catch (_) {}
+    }
+    rmMeasureMethod[pre] = m;
+    rmRenderMeasureMethod(pre);
+    if (user) rmCalc();
+    const area = parseFloat(document.getElementById(c.area)?.value) || 0;
+    if (user && m === "sketch" && !area && !opts.noOpen) window.ShapeSketch?.open(c.area);
+}
+function rmRenderMeasureMethod(pre) {
+    const c = RM_MEASURE[pre];
+    const wrap = document.getElementById(`rm-${pre}-methods`);
+    if (!c || !wrap) return;
+    const m = rmMeasureMethod[pre];
+    wrap.querySelectorAll(".rm-method").forEach(b => { const on = b.dataset.method === m; b.classList.toggle("rm-method-on", on); b.setAttribute("aria-pressed", on); });
+    const card = wrap.parentElement;
+    card.querySelectorAll(":scope > .rm-method-block").forEach(b => b.classList.toggle("hidden", b.dataset.method !== m));
+    const areaEl = document.getElementById(c.area);
+    const area = parseFloat(areaEl?.value) || 0;
+    const res = document.getElementById(`rm-${pre}-sketch-result`);
+    if (res) res.innerHTML = area > 0 ? `<b>${area.toFixed(2)} m²</b> ${areaEl.dataset.sketched ? "from your sketch" : "so far"}` : "";
+    const go = card.querySelector(".rm-sketch-go span");
+    if (go) go.textContent = area > 0 ? "Redraw the shape" : `Draw the ${c.what} shape`;
+    // Say where the other method's numbers went, so nothing seems lost
+    let kept = card.querySelector(".rm-method-kept");
+    const keptIds = m === "lw" ? [c.area] : c.dims;
+    const has = keptIds.some(id => rmMeasureStash[id] !== undefined);
+    if (has && !kept) { kept = document.createElement("div"); kept.className = "rm-method-kept"; wrap.after(kept); }
+    if (kept) {
+        kept.style.display = has ? "" : "none";
+        if (has) kept.textContent = m === "lw" ? `Your total m² (${rmMeasureStash[c.area]}) is kept. Tap Total m² or Sketch to use it again.`
+            : `Your ${c.lw} (${c.dims.map(id => rmMeasureStash[id] || "?").join(" × ")}) is kept. Tap ${pre === "f" ? "Length × Width" : "Width × Height"} to use it again.`;
+    }
+}
+// Opening a form (new room, editing one, an enquiry): pick the method its numbers were entered with
+function rmDetectMeasureMethods() {
+    rmMeasureStash = {};
+    Object.entries(RM_MEASURE).forEach(([pre, c]) => {
+        const area = parseFloat(document.getElementById(c.area)?.value) || 0;
+        const dims = c.dims.every(id => parseFloat(document.getElementById(id)?.value) > 0);
+        const areaEl = document.getElementById(c.area);
+        if (!area && areaEl) delete areaEl.dataset.sketched;
+        rmMeasureMethod[pre] = (area > 0 && !dims) ? (areaEl?.dataset.sketched ? "sketch" : "area") : "lw";
+        rmRenderMeasureMethod(pre);
+    });
+}
+// What a saved floor or wall records about how it was measured (editing reopens that method)
+function rmMeasuredBy(pre, hasDims) {
+    if (hasDims) return "lw";
+    return document.getElementById(RM_MEASURE[pre].area)?.dataset.sketched ? "sketch" : "area";
+}
+// A sketch has filled the total m² box: show it under Sketch
+function rmMeasureSketched(targetId) {
+    const pre = Object.keys(RM_MEASURE).find(k => RM_MEASURE[k].area === targetId);
+    const el = document.getElementById(targetId);
+    if (!pre || !el) return;
+    el.dataset.sketched = "1";
+    rmMeasureMethod[pre] = "sketch";
+    rmRenderMeasureMethod(pre);
+}
+document.addEventListener("input", e => {
+    const id = e.target?.id;
+    const pre = Object.keys(RM_MEASURE).find(k => RM_MEASURE[k].area === id);
+    if (pre && e.isTrusted) { delete e.target.dataset.sketched; rmRenderMeasureMethod(pre); }
+});
+
+function renderWastageLines() {
+    document.querySelectorAll("#screen-room .rm-wastage-line").forEach(btn => {
+        const ids = (btn.dataset.wastage || "").split(",");
+        const v = ids.map(id => document.getElementById(id)?.value || "0");
+        btn.textContent = ids.length > 1 ? `Wastage: walls ${v[0]}% · floor ${v[1]}% · change` : `Wastage ${v[0]}% · change`;
+    });
+}
+function rmShowWastage(btn) {
+    const edit = btn.nextElementSibling;
+    if (edit) edit.classList.remove("hidden");
+    btn.classList.add("hidden");
+    edit?.querySelector("input")?.focus();
+}
+function rmResetWastageLines() {
+    document.querySelectorAll("#screen-room .rm-wastage-line").forEach(b => b.classList.remove("hidden"));
+    document.querySelectorAll("#screen-room .rm-wastage-edit").forEach(e => e.classList.add("hidden"));
+    renderWastageLines();
+    try { rmDetectMeasureMethods(); } catch (_) {}
+}
+// A tiler's first room: nothing is picked until they choose what they're tiling
+let rmTypeChosen = true;
+function rmSetTypeChosen(on) {
+    rmTypeChosen = on;
+    const scr = document.getElementById("screen-room");
+    if (scr) scr.classList.toggle("rm-no-type", !on);
+    if (!on) ["room","floor","wall","shower"].forEach(t => {
+        document.getElementById("rm-form-" + t)?.classList.add("hidden");
+        document.getElementById("stype-btn-" + t)?.classList.remove("stype-active");
+    });
+}
+
 function rmCalc() {
+    try { renderWastageLines(); } catch (_) {}
+    try { renderLabourM2Info(); } catch (_) {}
     applyRegionUnits();
     applyRegionUnitsMm();
     applyRegionUnitsArea();
@@ -12739,6 +13654,7 @@ function rmCalc() {
 
 /* ─── SAVE ROOM ─── */
 function saveRoom() {
+    if (!rmTypeChosen) { alert("Pick what you're tiling first: Full Room, Floor, Walls or Shower."); return; }
     // Room name is optional: "Floor", "Walls", "Shower" or "Room" (numbered) if it's left empty
     const name = document.getElementById("rm-name").value.trim() || defaultRoomName(getJob());
 
@@ -13039,7 +13955,13 @@ function goBack() {
     }
 }
 
+// ── Help: the TileIQ assistant (assistant/ in the worker, same knowledge base as the website) ──
+// Answers come from /api/assistant/chat as surface "app", with the screen Help was opened from.
+// A tiler with no account yet gets their guest account first, as saving does (not in the demo,
+// which has its own shared account). "Talk to Kevin" sends a message into the support inbox.
+let _helpFrom = "home";
 function goHelp() {
+    if (_currentScreen && _currentScreen !== "screen-help") _helpFrom = _currentScreen.replace(/^screen-/, "");
     show("screen-help");
     try { StartHere.renderControls(); } catch (_) {}
     document.getElementById("help-input")?.focus();
@@ -13048,6 +13970,10 @@ function goHelp() {
 function helpAsk(question) {
     document.getElementById("help-input").value = question;
     helpSend();
+}
+
+async function _helpPost(path, payload) {
+    return fetch(AI_PROXY_URL + path, { method: "POST", headers: await jobsAuthHeaders(), body: JSON.stringify(payload) });
 }
 
 async function helpSend() {
@@ -13059,14 +13985,10 @@ async function helpSend() {
     input.value = "";
     input.style.height = "auto";
 
-    // Add user message
     helpAddMsg(text, "user");
     helpHistory.push({ role: "user", content: text });
-
-    // Hide suggestions after first message
     document.getElementById("help-suggestions").style.display = "none";
 
-    // Typing indicator
     const typingId = "help-typing-" + Date.now();
     const messagesEl = document.getElementById("help-messages");
     const typingEl = document.createElement("div");
@@ -13076,29 +13998,22 @@ async function helpSend() {
     messagesEl.appendChild(typingEl);
     messagesEl.scrollTop = messagesEl.scrollHeight;
 
-    // Disable send button
     const btn = document.getElementById("help-send-btn");
     if (btn) { btn.disabled = true; btn.style.opacity = "0.5"; }
 
     try {
-        const res = await fetch(AI_PROXY_URL, {
-            method: "POST",
-            headers: await jobsAuthHeaders(),
-            body: JSON.stringify({
-                action:   "help",
-                messages: helpHistory
-            })
-        });
-        const data = await res.json();
-        const reply = data.text || data.content?.[0]?.text || data.error || "Sorry, I couldn't get a response. Please try again.";
-
+        if (!currentUser && !(await ensureAccount())) { typingEl.remove(); return; }
+        const res = await _helpPost("/api/assistant/chat", { surface: "app", page: _helpFrom, messages: helpHistory });
+        const data = await res.json().catch(() => ({}));
         typingEl.remove();
-        helpAddMsg(reply, "bot");
-        helpHistory.push({ role: "assistant", content: reply });
-
-        // Keep history to last 10 exchanges
+        if (res.ok && data.text) {
+            helpAddMsg(data.text, "bot", { rateable: true });
+            helpHistory.push({ role: "assistant", content: data.text });
+        } else {
+            // Not part of the conversation the assistant sees: a limit, the off switch, a fault
+            helpAddMsg((data.error || "Sorry, I couldn't get an answer just now.") + "\n\nYou can also tap **Talk to Kevin** below.", "bot");
+        }
         if (helpHistory.length > 20) helpHistory = helpHistory.slice(-20);
-
     } catch(e) {
         typingEl.remove();
         helpAddMsg("Network error — please check your connection and try again.", "bot");
@@ -13107,17 +14022,112 @@ async function helpSend() {
     }
 }
 
-function helpAddMsg(text, role) {
+// Escaped text, **bold**, and [links](https://...) the worker allows (tile-iq.com, GOV.UK, the app
+// stores): links open in the in-app browser rather than replacing the app.
+function helpFormat(text) {
+    const escd = String(text || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+    return escd
+        .replace(/\[([^\]\n]{1,120})\]\((https:\/\/[^)\s]{1,300})\)/g, (all, label, href) =>
+            `<a href="#" class="help-link" data-href="${href}" style="color:var(--amber);text-decoration:underline;">${label}</a>`)
+        .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+        .replace(/\n/g, "<br>");
+}
+async function helpOpenLink(url) {
+    if (!/^https:\/\//.test(url)) return;
+    const { Browser } = window.Capacitor?.Plugins || {};
+    if (Browser?.open) await Browser.open({ url, presentationStyle: "popover" });
+    else window.open(url, "_blank", "noopener");
+}
+
+function helpAddMsg(text, role, { rateable = false } = {}) {
     const messagesEl = document.getElementById("help-messages");
     if (!messagesEl) return;
     const div = document.createElement("div");
     div.className = `help-msg help-msg-${role}`;
-    div.innerHTML = `<div class="help-msg-bubble">${text.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\n/g,"<br>").replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>")}</div>`;
+    div.innerHTML = `<div class="help-msg-bubble">${helpFormat(text)}${rateable ? `
+        <div class="help-rate" style="display:flex;gap:6px;margin-top:8px;align-items:center;">
+            <button class="help-rate-btn" data-rating="1" aria-label="Helpful" style="background:none;border:1px solid var(--border);border-radius:8px;padding:2px 8px;cursor:pointer;">👍</button>
+            <button class="help-rate-btn" data-rating="-1" aria-label="Not helpful" style="background:none;border:1px solid var(--border);border-radius:8px;padding:2px 8px;cursor:pointer;">👎</button>
+        </div>` : ""}</div>`;
+    div.addEventListener("click", e => {
+        const link = e.target.closest(".help-link");
+        if (link) { e.preventDefault(); helpOpenLink(link.dataset.href); return; }
+        const rate = e.target.closest(".help-rate-btn");
+        if (rate) {
+            const rating = Number(rate.dataset.rating);
+            const box = rate.parentElement;
+            box.innerHTML = `<span style="font-size:12px;color:var(--muted);">${rating > 0 ? "Thanks!" : "Thanks — sorry that didn't help. Tap Talk to Kevin below if you'd like a hand."}</span>`;
+            _helpPost("/api/assistant/feedback", { surface: "app", page: _helpFrom, rating }).catch(() => {});
+        }
+    });
     messagesEl.appendChild(div);
     messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
+// ── Talk to Kevin: a message into the tiler's support conversation (Inbox), Help chat optional ──
+function showTalkToKevin() {
+    if (demoBlocked("Messaging Kevin")) return;
+    TQA.feature("talk_to_kevin");
+    document.getElementById("talk-kevin-sheet")?.remove();
+    const hasChat = helpHistory.some(m => m.role === "assistant");
+    const sheet = document.createElement("div");
+    sheet.id = "talk-kevin-sheet";
+    sheet.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:10050;display:flex;align-items:flex-end;justify-content:center;";
+    sheet.innerHTML = `
+        <div role="dialog" aria-labelledby="tk-title" style="background:var(--surface);width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));">
+            <div id="tk-title" style="font-size:18px;font-weight:800;color:var(--ink);margin-bottom:4px;">Talk to Kevin</div>
+            <div id="tk-status" style="font-size:14px;color:var(--muted);margin-bottom:12px;line-height:1.5;">Kevin built TileIQ and is a working tiler. He'll reply in your Inbox, usually the same day.</div>
+            <textarea id="tk-message" rows="4" maxlength="2000" placeholder="What can Kevin help with?" style="width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:8px;font-family:inherit;font-size:15px;color:var(--ink);background:var(--bg);resize:vertical;box-sizing:border-box;"></textarea>
+            ${hasChat ? `<label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:14px;color:var(--ink);cursor:pointer;">
+                <input type="checkbox" id="tk-include" style="margin-top:3px;"> <span>Include this Help chat so Kevin can see what you asked</span></label>` : ""}
+            <div id="tk-error" style="display:none;color:var(--red);font-size:13px;margin-top:8px;"></div>
+            <div style="display:flex;gap:10px;margin-top:14px;">
+                <button id="tk-cancel" class="btn-secondary" style="flex:1;">Cancel</button>
+                <button id="tk-send" class="btn-primary" style="flex:2;">Send to Kevin</button>
+            </div>
+        </div>`;
+    document.body.appendChild(sheet);
+    const close = () => sheet.remove();
+    sheet.addEventListener("click", e => { if (e.target === sheet) close(); });
+    sheet.querySelector("#tk-cancel").onclick = close;
+    sheet.querySelector("#tk-send").onclick = () => sendTalkToKevin(sheet);
+    setTimeout(() => sheet.querySelector("#tk-message")?.focus(), 50);
+    SupportLive.status().then(st => {
+        const el = sheet.querySelector("#tk-status");
+        if (!el) return;
+        if (!st.online && st.next) el.textContent = `Kevin built TileIQ and is a working tiler. He's next online ${st.next}; he'll reply in your Inbox, usually the same day.`;
+        if (st.online) el.innerHTML = '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:6px;"></span>Kevin is online now. He built TileIQ and is a working tiler; his reply will come into a chat in your Inbox, usually within minutes.';
+    });
+}
 
+async function sendTalkToKevin(sheet) {
+    const message = (sheet.querySelector("#tk-message")?.value || "").trim();
+    const err = sheet.querySelector("#tk-error"), btn = sheet.querySelector("#tk-send");
+    const fail = t => { err.textContent = t; err.style.display = "block"; btn.disabled = false; btn.textContent = "Send to Kevin"; };
+    if (!message) return fail("Please type a message for Kevin.");
+    btn.disabled = true; btn.textContent = "Sending…"; err.style.display = "none";
+    try {
+        if (!currentUser && !(await ensureAccount())) return fail("Couldn't send just now. Please try again.");
+        const include = !!sheet.querySelector("#tk-include")?.checked;
+        const stored = (() => { try { return JSON.parse(localStorage.getItem("sb-lzwmqabxpxuuznhbpewm-auth-token") || "{}"); } catch (_) { return {}; } })();
+        const res = await _helpPost("/api/support/handover", {
+            message, page: _helpFrom, includeTranscript: include, transcript: include ? helpHistory : undefined,
+            name: stored.user?.user_metadata?.full_name || settings?.companyName || ""
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return fail(data.error || "Couldn't send just now. Please try again.");
+        TQA.track("talk_to_kevin_sent", { status: include ? "with_chat" : "message_only" });
+        sheet.querySelector('[role="dialog"]').innerHTML = `
+            <div style="font-size:18px;font-weight:800;color:var(--ink);margin-bottom:6px;">Sent ✓</div>
+            <div style="font-size:14px;color:var(--muted);line-height:1.5;margin-bottom:16px;">Kevin has your message. Open the chat to see his reply as soon as it comes, or find it later in your Inbox.</div>
+            <div style="display:flex;gap:10px;">
+                <button class="btn-secondary" style="flex:1;" onclick="document.getElementById('talk-kevin-sheet')?.remove()">Close</button>
+                <button class="btn-primary" style="flex:1;" onclick="document.getElementById('talk-kevin-sheet')?.remove();goInbox()">Open chat</button>
+            </div>`;
+    } catch (e) {
+        fail("Network error — please check your connection and try again.");
+    }
+}
 
 /* ─── DEVICE CALENDAR AUTO-ADD ────────────────────────────────── */
 function autoAddToDeviceCalendar(j) {
@@ -13852,12 +14862,34 @@ function openJobFromCal(jobId) {
 /* ─── END CALENDAR ─────────────────────────────────────────────── */
 
 
+// Settings opened from a job or estimate (a guide card, a link): Save says "Save & back to
+// estimate" and takes the tiler back there, so they never have to find their way back
+let _settingsReturn = null;
+function settingsReturnLabel() {
+    const r = _settingsReturn;
+    return !r ? "Save" : r.screen === "screen-quote" ? "Save & back to estimate" : r.screen === "screen-room" ? "Save & back to the room" : "Save & back to the job";
+}
+function settingsLeave(saved) {
+    const r = _settingsReturn;
+    _settingsReturn = null;
+    if (r && r.jobId && jobs.some(j => j.id === r.jobId)) {
+        currentJobId = r.jobId;
+        if (r.screen === "screen-quote") { goQuote(); return; }
+        if (r.screen === "screen-room") { show("screen-room"); try { rmCalc(); } catch (_) {} return; }
+        goJob(r.jobId); return;
+    }
+    goDashboard();
+}
 function goSettings() {
+    const from = document.querySelector(".screen:not(.hidden)")?.id || "";
+    _settingsReturn = (["screen-quote", "screen-job", "screen-room"].includes(from) && currentJobId) ? { screen: from, jobId: currentJobId } : null;
+    document.querySelectorAll("#screen-settings .settings-save-btn").forEach(b => b.textContent = settingsReturnLabel());
     settingsTab("profile"); // always open on profile tab
     try { TesterFeedback.renderSettings(); } catch (_) {}
     try { PartnerCode.renderSettings(); } catch (_) {}
     try { renderStartScreenSetting(); } catch (_) {}
     try { StartHere.renderControls(); } catch (_) {}
+    try { renderAccountCard(); } catch (_) {}
     const s = settings;
     updateGCalButton();
     document.getElementById("set-ai-receptionist").checked = s.aiReceptionistEnabled || false;
@@ -14543,6 +15575,8 @@ function saveSettings() {
         domainStatus:     settings.domainStatus     || null,
         domainId:         settings.domainId         || null,
         domainDnsRecords: settings.domainDnsRecords || null,
+        firstSendChecked: !!settings.firstSendChecked, // the once-only VAT + prices check before the first send
+        pricesConfirmed: !!settings.pricesConfirmed,   // prices confirmed from the guide's "Check my prices"
     };
     if (currentUser) {
         // Save locally immediately
@@ -14583,7 +15617,7 @@ function saveSettings() {
         }
     }
     applyRegionLabels();
-    goDashboard();
+    settingsLeave(true);
 }
 
 /* ================================================================
@@ -14608,7 +15642,7 @@ function applyQuoteScreenMode() {
     const pSend = document.getElementById("quote-preview-send-btn");
     if (pSend) pSend.onclick = () => { closeQuotePreview(); inv ? sendInvoice() : sendQuote(); };
     const convert = document.getElementById("quote-convert-btn");
-    if (convert) convert.style.display = inv ? "none" : "";
+    if (convert && inv) convert.style.display = "none";
     const expiry = document.getElementById("q-expiry-group");
     if (expiry) expiry.style.visibility = inv ? "hidden" : "";
 }
@@ -15084,7 +16118,7 @@ function renderQuote() {
             ${j.email ? `<br>${esc(j.email)}` : ""}
         </div>
 
-        ${j.description ? `<div class="quote-description">${esc(j.description)}</div>` : `<div class="quote-description" style="color:#64748b;font-style:italic;">No description — add one below.</div>`}
+        ${j.description ? `<div class="quote-description">${esc(j.description)}</div>` : `<div class="quote-description" style="color:#64748b;font-style:italic;">No description yet. Add one above Send estimate.</div>`}
 
         ${hideBreakdown ? "" : `
         <table class="quote-table">
@@ -15148,6 +16182,7 @@ function renderQuote() {
         if (el) el.innerHTML = `<div style="padding:20px;color:red;font-size:13px;">Estimate error: ${e.message}</div>`;
         console.error("renderQuote error:", e);
     }
+    try { updateQuoteSummary(); renderAiGenerateButton(); } catch (_) {}
 }
 
 /* ─── AI CORE ─── */
@@ -15448,49 +16483,101 @@ async function callAnthropicAI(prompt) {
 }
 
 /* ─── Quote AI Description ─── */
+// The facts the AI description may use: the job, each room's measured areas and tiles, and only the
+// work the tiler has chosen (prep, heating, tray, tanking, sealant, trim, niches, extra work lines).
+// Nothing else is passed, and the prompt says to mention nothing that isn't listed.
+function aiJobFacts(j) {
+    const lines = [];
+    const job = [];
+    if (j.customerName) job.push(`Customer: ${j.customerName}`);
+    if (j.address) job.push(`Address: ${j.address}${j.city ? ", " + j.city : ""}`);
+    const notes = (j.descriptionByAI ? (j.aiNotes || "") : (j.description || "")).trim();
+    if (notes) job.push(`Tiler's own notes about the job: ${notes}`);
+    lines.push(...job);
+    const supply = { customer: "the customer is supplying the tiles", contractor: "the tiler is supplying the tiles" };
+    (j.rooms || []).forEach((r, n) => {
+        const tileType = (TILE_TYPE_LABELS[r.tileType] || r.tileType || "ceramic").toLowerCase();
+        const parts = [];
+        (r.surfaces || []).forEach(s => {
+            const t = (TILE_TYPE_LABELS[s.tileType] || s.tileType || tileType).toLowerCase();
+            const work = [];
+            if (s.cementBoard) work.push("tile backer (cement) board");
+            if (s.membrane) work.push("decoupling membrane");
+            if (s.levelling) work.push("self-levelling compound");
+            if (s.tanking) work.push("tanking (waterproofing)");
+            if (s.primer) work.push("priming");
+            if (s.ufh) work.push("underfloor heating");
+            if (s.wetRoomTray) work.push("a wet room tray");
+            if (s.stone) work.push("natural stone");
+            if (s.sealer) work.push("stone sealing");
+            parts.push(`  - ${s.label}: ${fmtArea(s.area)}${areaUnit()}, ${s.tileW}×${s.tileH}mm ${t} tiles${work.length ? "; " + work.join(", ") : ""}`);
+        });
+        const extras = [];
+        if (r.ufh && !(r.surfaces || []).some(s => s.ufh)) extras.push("underfloor heating");
+        if (r.sealantEnabled !== false && r.sealantEnabled !== "false") extras.push("silicone sealant");
+        if (parseFloat(r.trimLengths) > 0) extras.push(`tile trim (${r.trimLengths} lengths)`);
+        if ((r.niches || []).length) extras.push(`${r.niches.length} niche${r.niches.length === 1 ? "" : "s"}`);
+        (r.extraWorkItems || []).filter(e => (e.desc || "").trim()).forEach(e => extras.push(`extra work: ${e.desc.trim()}`));
+        if (r.tileSupply && supply[r.tileSupply]) extras.push(supply[r.tileSupply]);
+        lines.push(`Room ${n + 1}: ${r.name || "Room"}`);
+        lines.push(...parts);
+        if (extras.length) lines.push(`  Also in this room: ${extras.join(", ")}`);
+    });
+    return lines.join("\n");
+}
+// Write it with AI ↔ Write it again, depending on whether there's a description yet
+function renderAiGenerateButton() {
+    const btn = document.getElementById("ai-generate-btn");
+    const ta = document.getElementById("quote-desc-edit");
+    if (!btn || btn.disabled) return;
+    btn.textContent = (ta && ta.value.trim()) ? "↻ Write it again with AI" : "✨ Write it with AI";
+}
+
 async function generateAI() {
     TQA.feature("ai_quote_text");
     const j     = getJob();
     const style = document.getElementById("ai-style").value;
     const box   = document.getElementById("ai-box");
+    const btn   = document.getElementById("ai-generate-btn");
+    if (!j || !(j.rooms || []).length) { box.innerHTML = `<div class="ai-result">Add a room first, then TileIQ can describe the work.</div>`; return; }
 
     const styleGuides = {
         professional: "Write a concise, professional scope-of-works paragraph suitable for a formal estimate document.",
-        labour:       "Focus on the skill and craftsmanship involved: surface prep, setting out, fixing methods, grouting, finishing.",
-        materials:    "Focus on the materials being used: tile specifications, adhesive type, grout, prep materials.",
-        fixing:       "Describe the fixing method in detail: adhesive type, notch trowel size, back-buttering where required, joint size.",
-        subfloor:     "Focus on subfloor preparation: levelling, cement board, membrane, any structural concerns.",
+        labour:       "Focus on the skill and care in the work listed: preparation, setting out, fixing, grouting and finishing.",
+        materials:    "Focus on the materials listed: the tiles and the preparation products named below.",
+        fixing:       "Describe how the listed tiles will be fixed, in general terms (adhesive, setting out, joints), without inventing specifications.",
+        subfloor:     "Focus on the preparation work listed below. If none is listed, describe the tiling only.",
         sales:        "Write in a friendly, reassuring tone for a homeowner — avoid jargon, emphasise quality and tidiness."
     };
 
-    const roomSummary = (j.rooms || []).map(r => {
-        const tileType = TILE_TYPE_LABELS[r.tileType] || r.tileType || "Ceramic";
-        const surfaces = (r.surfaces || []).map(s =>
-            `${s.label} (${fmtArea(s.area)}${areaUnit()}, ${s.tileW}×${s.tileH}mm ${tileType.toLowerCase()} tile)`
-        ).join(", ");
-        return `${r.name}: ${surfaces}`;
-    }).join("\n");
-
-    const prompt = `You are writing a description for a professional tiling estimate.
-Customer: ${j.customerName || "Customer"}${j.address ? `\nAddress: ${j.address}${j.city ? ", " + j.city : ""}` : ""}
-Rooms:\n${roomSummary}
+    const prompt = `You are writing the description of the work for a professional tiling estimate.
+Here is everything known about the job:
+${aiJobFacts(j)}
 
 ${styleGuides[style] || styleGuides.professional}
-Write 2–4 sentences. No bullet points. Do not mention prices.
-IMPORTANT: Always refer to the tile type correctly as given (e.g. porcelain, natural stone, mosaic) — never just say "ceramic tiles" unless the tile type is actually ceramic.`;
+Write 2–4 sentences. No bullet points. Do not mention prices or totals.
+Only describe work that appears above. Do not add, suggest or imply any other service, product or work (for example removal of old tiles, plastering, plumbing, electrics, sealing or levelling) unless it is listed above.
+Always refer to the tile type exactly as given (e.g. porcelain, natural stone, mosaic) — never just say "ceramic tiles" unless the tile type is ceramic.`;
 
-    box.innerHTML = `<div class="ai-loading">✨ Generating…</div>`;
+    box.innerHTML = `<div class="ai-loading">✨ Writing the description…</div>`;
+    if (btn) { btn.disabled = true; btn.textContent = "✨ Writing…"; }
 
     try {
         const text = await callAnthropicAI(prompt);
         box.innerHTML = "";
-        // Put generated text into the editable textarea
+        // Put generated text into the editable box: the tiler can change any of it
         const ta = document.getElementById("quote-desc-edit");
         if (ta) { ta.value = text; }
         const j2 = getJob();
-        if (j2) { j2.description = text; saveAll(); renderQuote(); }
+        if (j2) {
+            if (!j2.descriptionByAI) j2.aiNotes = (j2.description || "").trim();   // keep their own notes for next time
+            j2.description = text; j2.descriptionByAI = true; saveAll(); renderQuote();
+        }
     } catch (e) {
-        box.innerHTML = `<div class="ai-result" style="color:var(--red);">Error: ${esc(e.message)}</div>`;
+        box.innerHTML = `<div class="ai-result" style="color:var(--red);">Couldn't write it just now: ${esc(e.message)}. You can type your own.</div>`;
+    } finally {
+        if (btn) btn.disabled = false;
+        renderAiGenerateButton();
     }
 }
 
@@ -15499,8 +16586,10 @@ function saveQuoteDesc() {
     const ta = document.getElementById("quote-desc-edit");
     if (!j || !ta) return;
     j.description = ta.value;
+    j.descriptionByAI = false;   // the tiler's words now
     saveAll();
     renderQuote();
+    renderAiGenerateButton();
 }
 
 function clearQuoteDesc() {
@@ -15509,8 +16598,10 @@ function clearQuoteDesc() {
     if (!j || !ta) return;
     ta.value = "";
     j.description = "";
+    j.descriptionByAI = false;
     saveAll();
     renderQuote();
+    renderAiGenerateButton();
 }
 
 function copyAIText(btn) {
@@ -19258,6 +20349,8 @@ async function sendQuote() {
     if (!j) return;
     if (!(settings.companyName || "").trim() && !j.isDemo && !isDemoAccount()) { askBusinessNameThen(() => sendQuote()); return; }
     if (!(await requireSend(j, "quote"))) return;
+    // After the free-days check, so nobody answers questions and then can't send
+    if (firstSendCheckDue(j)) { askFirstSendCheckThen(j, () => sendQuote()); return; }
     getQuoteToken(j);
     const url = await buildQuoteUrl(j);
     if (url) TQA.quoteGenerated(j, "link");
@@ -20392,15 +21485,54 @@ function goVoicemails() {
   loadVoicemails();
 }
 
+// The bell is the tiler's notifications: things on their own jobs that want doing, worked out on
+// the device (so it shows offline and for guests), then new enquiries and unread customer messages.
+// Call-handling items (voicemails, AI receptionist, missed calls) only once the receptionist is set up.
+function receptionistSetUp() {
+  return !!(settings.aiReceptionistEnabled || (settings.twilioNumber || "").trim());
+}
+function notificationAttention() {
+  const out = [];
+  const add = (list, icon, label) => (list || []).forEach(j => out.push({ icon, label, job: j }));
+  try {
+    add(getAcceptedNeedsBooking(), "✅", "Estimate accepted, book it in");
+    add(getOverdueInvoices(), "💷", "Invoice overdue");
+    add(getOverdueQuotes(), "🟠", "Estimate sent, worth following up");
+    add(getQuotesNeedSending().filter(j => (j.rooms || []).some(r => Number(r?.total) > 0)), "🔴", "Estimate ready, not sent yet");
+    add(getStaleEnquiries(), "⏳", "Enquiry going cold, no estimate yet");
+    add(getNeedInvoicing(), "🧾", "Job complete, needs invoicing");
+  } catch (e) { console.warn("notificationAttention:", e.message); }
+  const seen = new Set();
+  return out.filter(it => { if (seen.has(it.job.id)) return false; seen.add(it.job.id); return true; });
+}
+function notificationAttentionHtml() {
+  const items = notificationAttention();
+  if (!items.length) return "";
+  return `<div style="font-size:13px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;margin:4px 0 -4px;">Needs attention</div>` +
+    items.map(it => `<div class="notif-item" onclick="goJob('${it.job.id}')" style="background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:14px 16px;display:flex;align-items:center;gap:12px;cursor:pointer;">
+  <span style="font-size:22px;">${it.icon}</span>
+  <div style="flex:1;min-width:0;">
+    <div style="font-weight:700;font-size:15px;">${esc(it.job.customerName || "Job")}</div>
+    <div style="font-size:13px;color:var(--text-muted);">${it.label}</div>
+  </div>
+  <span style="color:var(--text-muted);">›</span>
+</div>`).join("");
+}
+function notificationsEmptyHtml() {
+  const what = receptionistSetUp() ? "Enquiries, voicemails, customer messages and jobs that need something" : "New enquiries, customer messages and jobs that need something";
+  return `<div style="text-align:center;color:var(--text-muted);padding:40px 20px;"><div style="font-size:48px;margin-bottom:12px;">📭</div><div style="font-weight:700;margin-bottom:4px;">Nothing new</div><div style="font-size:13px;">${what} appear here.</div></div>`;
+}
+
 async function loadVoicemails() {
   const list = document.getElementById("voicemails-list");
   if (!list) return;
-  list.innerHTML = '<div style="text-align:center;color:var(--text-muted);padding:40px 20px;">Loading…</div>';
+  const attentionHtml = notificationAttentionHtml();
+  list.innerHTML = attentionHtml || '<div style="text-align:center;color:var(--text-muted);padding:40px 20px;">Loading…</div>';
 
   try {
     const session = JSON.parse(localStorage.getItem("sb-lzwmqabxpxuuznhbpewm-auth-token") || "{}");
     const token = session?.access_token;
-    if (!token) { list.innerHTML = '<div style="text-align:center;color:var(--text-muted);padding:40px;">Sign in required</div>'; return; }
+    if (!token || !navigator.onLine) { list.innerHTML = attentionHtml || notificationsEmptyHtml(); return; }
 
     const headers = { "apikey": SB_KEY, "Authorization": "Bearer " + token };
 
@@ -20409,7 +21541,10 @@ async function loadVoicemails() {
       `${SB_URL}/rest/v1/jobs?user_id=eq.${currentUser.id}&source=in.(voicemail,ai_receptionist,missed_call,web_form)&select=data,source,updated_at&order=updated_at.desc&limit=50`,
       { headers }
     );
-    const rows = await resp.json();
+    let rows = await resp.json();
+    if (!Array.isArray(rows)) rows = [];
+    // Voicemails, AI receptionist calls and missed calls only once the receptionist is set up
+    if (!receptionistSetUp()) rows = rows.filter(r => (r.source || "") === "web_form");
 
     // Unread customer messages, across every quoted job — read-only, does not mark as read
     let unreadSectionHtml = "";
@@ -20443,7 +21578,7 @@ async function loadVoicemails() {
     } catch(e) { console.warn("Unread messages load failed:", e.message); }
 
     if ((!rows || !rows.length) && !unreadSectionHtml) {
-      list.innerHTML = '<div style="text-align:center;color:var(--text-muted);padding:40px 20px;"><div style=\"font-size:48px;margin-bottom:12px;\">📭</div><div style=\"font-weight:700;margin-bottom:4px;\">Nothing new</div><div style=\"font-size:13px;\">Enquiries, voicemails and customer messages appear here.</div></div>';
+      list.innerHTML = attentionHtml || notificationsEmptyHtml();
       return;
     }
 
@@ -20480,12 +21615,13 @@ async function loadVoicemails() {
 </div>`;
     }).filter(Boolean).join("");
 
-    list.innerHTML = unreadSectionHtml + enquiriesHtml;
+    const enqTitle = enquiriesHtml ? `<div style="font-size:13px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;margin:4px 0 -4px;">Enquiries</div>` : "";
+    list.innerHTML = attentionHtml + unreadSectionHtml + enqTitle + enquiriesHtml;
     updateNotificationBadge();
     updateInboxBadge();
 
   } catch(e) {
-    list.innerHTML = '<div style="text-align:center;color:var(--text-muted);padding:40px;">Failed to load</div>';
+    list.innerHTML = attentionHtml || '<div style="text-align:center;color:var(--text-muted);padding:40px;">Couldn\'t load enquiries and messages. Pull down or tap ↻ to try again.</div>';
     console.error("loadVoicemails error:", e);
   }
 }

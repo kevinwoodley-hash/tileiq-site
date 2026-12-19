@@ -124,7 +124,7 @@ body {
 button { cursor: pointer; font-family: inherit; font-size: 14px; border: none; border-radius: 8px; transition: all .15s; }
 
 .btn-primary {
-    background: var(--amber); color: var(--ink);
+    background: var(--amber); color: #1e2328;   /* dark text on amber in both themes (var(--ink) is white in dark mode) */
     font-weight: 600; padding: 9px 18px;
 }
 .btn-primary:hover { background: #d4a028; }
@@ -134,6 +134,9 @@ button { cursor: pointer; font-family: inherit; font-size: 14px; border: none; b
     border: 1.5px solid var(--border); padding: 9px 16px;
 }
 .btn-secondary:hover { background: var(--bg); }
+/* The header is black in both themes, so its outline buttons (Preview) need light text */
+.app-header .btn-secondary { color: #fff; border-color: rgba(255,255,255,.35); }
+.app-header .btn-secondary:hover { background: rgba(255,255,255,.1); }
 
 .btn-sm { padding: 6px 12px; font-size: 13px; }
 
@@ -163,7 +166,7 @@ button { cursor: pointer; font-family: inherit; font-size: 14px; border: none; b
 .page-title     { font-family: 'Syne', sans-serif; font-size: 20px; font-weight: 800; }
 
 .badge {
-    background: var(--amber); color: var(--ink);
+    background: var(--amber); color: #1e2328;
     font-size: 12px; font-weight: 700;
     padding: 2px 8px; border-radius: 20px;
 }
@@ -1360,7 +1363,151 @@ body.has-bottom-nav .sticky-actions { bottom: calc(64px + env(safe-area-inset-bo
     display: block; font-size: 13px; font-weight: 500; color: var(--muted); margin-top: 2px;
 }
 #screen-room .rm-jump-nav { padding-top: 8px; }
+#screen-room .rm-jump-nav.rm-jump-unpinned { position: static !important; }
+
+/* How to measure (Dec 2026): three method cards for a floor or wall */
+#screen-room .rm-methods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+#screen-room .rm-method { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px; padding: 10px 4px 9px; border: 2px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--ink); cursor: pointer; text-align: center; min-height: 88px; -webkit-tap-highlight-color: transparent; }
+#screen-room .rm-method-ico { font-size: 22px; line-height: 1.1; font-weight: 800; }
+#screen-room .rm-method-name { font-size: 13px; font-weight: 800; line-height: 1.2; }
+#screen-room .rm-method-sub { font-size: 11px; color: var(--muted); line-height: 1.25; }
+#screen-room .rm-method.rm-method-on { border-color: var(--amber, #E07A2F); background: rgba(224, 168, 46, 0.12); }
+#screen-room .rm-method[data-method="sketch"] .rm-method-name { color: var(--ink); }
+#screen-room .rm-laser-hint { font-size: 12px; color: var(--muted); margin: 6px 0 2px; line-height: 1.4; }
+#screen-room .rm-method-kept { font-size: 12px; color: var(--muted); background: var(--bg, transparent); border-left: 3px solid var(--amber, #E07A2F); padding: 6px 8px; margin: -4px 0 10px; border-radius: 4px; }
+#screen-room .rm-sketch-go { width: 100%; padding: 14px; font-size: 16px; font-weight: 800; border-radius: 12px; border: 2px dashed var(--amber, #E07A2F); background: transparent; color: var(--ink); cursor: pointer; }
+#screen-room .rm-sketch-result { font-size: 15px; color: var(--ink); margin-bottom: 8px; }
+#screen-room .rm-sketch-result:empty { display: none; }
+
+/* "What's involved in this job?" tick list (Dec 2026). Each section's own details sit in .rmc-slot
+   under its line; their old header row is hidden (the line is the header now). */
+#screen-room .rm-checklist { position: static; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 4px 14px 8px; margin: 8px 0 10px; box-shadow: var(--shadow); }
+#screen-room .rmc-group { padding: 8px 0 4px; }
+#screen-room .rmc-group + .rmc-group { border-top: 1px solid var(--border); }
+#screen-room .rmc-group-title { font-size: 15px; font-weight: 800; color: var(--ink); margin: 4px 0 2px; }
+#screen-room .rmc-row { display: flex; align-items: center; gap: 12px; min-height: 46px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#screen-room .rmc-tick { flex: 0 0 26px; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--border); box-sizing: border-box; position: relative; background: transparent; }
+#screen-room .rmc-on .rmc-tick { background: var(--ink); border-color: var(--ink); }
+#screen-room .rmc-on .rmc-tick::after { content: ""; position: absolute; left: 7px; top: 3px; width: 7px; height: 12px; border: solid var(--surface); border-width: 0 3px 3px 0; transform: rotate(45deg); }
+#screen-room .rmc-text { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 6px 0; }
+#screen-room .rmc-label { font-size: 16px; color: var(--ink); line-height: 1.3; }
+#screen-room .rmc-sum { font-size: 13px; color: var(--muted); line-height: 1.3; }
+#screen-room .rmc-sum:empty { display: none; }
+#screen-room .rmc-sum.rmc-todo { color: var(--amber, #E07A2F); font-weight: 600; }
+#screen-room .rmc-open > .rmc-row .rmc-label { font-weight: 700; }
+#screen-room .rmc-open { background: var(--bg, transparent); }
+#screen-room .rmc-tile .rmc-label { color: var(--muted); font-size: 15px; }
+#screen-room .rmc-chev { flex: 0 0 auto; color: var(--muted); font-size: 13px; }
+#screen-room .rmc-tile .rmc-chev { flex: 0 0 26px; text-align: center; }
+#screen-room .rmc-slot > .rm-section-toggle { display: none !important; }
+#screen-room .rmc-slot > [id^="collapse-panel-"] { padding: 2px 0 10px; }
+#screen-room .rmc-moved-card { display: none !important; }
+#screen-room .rm-jump-nav button.rm-jump-more { background: transparent; border: 1px dashed var(--border); color: var(--muted); box-shadow: none; }
+
+/* First room (Dec 2026): nothing is picked until the tiler chooses what they're tiling */
+.rm-pick-hint { display: none; font-size: 14px; color: var(--muted); text-align: center; margin: 4px 0 14px; }
+#screen-room.rm-no-type .rm-pick-hint { display: block; }
+#screen-room.rm-no-type .page-body > :not(.form-section-label):not(.stype-row):not(.rm-pick-hint):not(.form-actions) { display: none !important; }
+
+/* Room measurements (Dec 2026): wastage as one line, total m² and sketch folded under "Other ways to measure" */
+#screen-room .rm-wastage-line { background: none; border: 0; padding: 6px 0 2px; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; text-align: left; }
+#screen-room .rm-wastage-line:hover { color: var(--amber, #E07A2F); }
+#screen-room details.rm-other-measure { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 8px; }
+#screen-room details.rm-other-measure > summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--ink); list-style: none; }
+#screen-room details.rm-other-measure > summary::-webkit-details-marker { display: none; }
+#screen-room details.rm-other-measure > summary::before { content: "▸ "; color: var(--muted); }
+#screen-room details.rm-other-measure[open] > summary::before { content: "▾ "; }
+#screen-room details.rm-other-measure > summary span { font-weight: 500; color: var(--muted); margin-left: 6px; }
+/* Estimate screen (Dec 2026): Options folded under the total */
+#q-options > summary::-webkit-details-marker { display: none; }
+#q-options > summary > span:first-child::before { content: "▸ "; color: var(--muted); }
+#q-options[open] > summary > span:first-child::before { content: "▾ "; }
 #screen-room .rm-jump-nav button {
     font-size: 13px; padding: 9px 14px; min-height: 38px;
     box-shadow: 0 1px 3px rgba(0,0,0,.18);
 }
+
+/* Guide tips (business details, prices, after it's accepted, free days ending): the guide's look */
+#guide-tip { position: fixed; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); z-index: 9001; max-width: calc(100% - 24px); font-family: inherit; }
+#guide-tip .sh-pill { background: #f59e0b; color: #000; border: 0; border-radius: 999px; padding: 12px 18px; font-size: 14px; font-weight: 800; box-shadow: 0 6px 20px rgba(0,0,0,.35); cursor: pointer; min-height: 44px; }
+#guide-tip .sh-card { width: 330px; max-width: 100%; background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 18px; padding: 16px; box-shadow: 0 12px 34px rgba(0,0,0,.45); }
+#guide-tip .sh-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+#guide-tip .sh-kicker { font-size: 11px; font-weight: 800; letter-spacing: .1em; color: #f59e0b; }
+#guide-tip .sh-title { font-size: 17px; font-weight: 800; margin-top: 2px; }
+#guide-tip .sh-x { background: #334155; color: #e2e8f0; border: 0; border-radius: 10px; width: 36px; height: 36px; font-size: 18px; font-weight: 800; cursor: pointer; flex-shrink: 0; }
+#guide-tip .sh-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+#guide-tip .sh-list li { display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center; font-size: 14px; line-height: 1.35; }
+#guide-tip .sh-list li.sh-done span { color: #94a3b8; text-decoration: line-through; }
+#guide-tip .sh-tick { width: 30px; height: 30px; border-radius: 999px; border: 2px solid #475569; background: transparent; color: #e2e8f0; font-size: 13px; font-weight: 800; cursor: pointer; padding: 0; }
+#guide-tip .sh-done .sh-tick { background: #10b981; border-color: #10b981; color: #fff; }
+#guide-tip .sh-go { background: #f59e0b; color: #000; border: 0; border-radius: 10px; padding: 8px 10px; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap; min-height: 36px; }
+#guide-tip .sh-note, #guide-tip .sh-p { margin: 12px 0 0; font-size: 12.5px; color: #94a3b8; line-height: 1.45; }
+#guide-tip .sh-p { font-size: 14px; color: #cbd5e1; margin: 0 0 12px; }
+#guide-tip .sh-cta { display: block; text-align: center; background: #f59e0b; color: #000; text-decoration: none; border-radius: 12px; padding: 13px; font-size: 14px; font-weight: 800; margin-bottom: 8px; }
+#guide-tip .sh-pillrow { display: flex; align-items: center; gap: 6px; }
+#guide-tip .sh-pill { touch-action: none; }
+#guide-tip .sh-close { width: 36px; height: 36px; border-radius: 999px; border: 0; background: #334155; color: #e2e8f0; font-size: 15px; font-weight: 800; cursor: pointer; box-shadow: 0 6px 20px rgba(0,0,0,.35); flex-shrink: 0; }
+#guide-tip .sh-head { touch-action: none; cursor: grab; }
+#guide-tip .sh-btns { display: flex; gap: 6px; flex-shrink: 0; }
+#guide-tip .sh-tip { margin: -4px 0 10px; font-size: 11.5px; color: #64748b; }
+#guide-tip .sh-link { width: 100%; background: transparent; color: #94a3b8; border: 0; padding: 10px; font-size: 14px; font-weight: 600; cursor: pointer; }
+#guide-tip .sh-p b { color: #fff; }
+#guide-tip .sh-actions { display: flex; gap: 8px; margin-top: 10px; }
+#guide-tip .sh-actions .sh-cta { flex: 1; text-align: center; }
+#guide-tip .sh-actions .sh-link { flex: 1; width: auto; }
+
+/* Description of the work (Dec 2026): just before Send on the Estimate screen */
+.ai-desc-card { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
+.ai-desc-head { display: flex; align-items: baseline; justify-content: space-between; font-weight: 800; color: var(--ink); font-size: 15px; margin-bottom: 8px; }
+.ai-desc-opt { font-size: 12px; font-weight: 600; color: var(--muted); }
+.ai-desc-card textarea { width: 100%; box-sizing: border-box; background: var(--card, var(--surface)); border: 1px solid var(--border); border-radius: 10px; color: var(--text, var(--ink)); padding: 10px; font-size: 15px; line-height: 1.5; resize: vertical; min-height: 76px; }
+.ai-desc-actions { display: flex; gap: 8px; margin-top: 8px; align-items: stretch; }
+.ai-generate-btn { flex: 1; padding: 12px 10px; font-size: 15px; font-weight: 800; border-radius: 10px; cursor: pointer; color: #fff; border: none; background: linear-gradient(135deg, #7c4dff, #c13cff); box-shadow: 0 2px 8px rgba(124, 77, 255, 0.35); }
+.ai-generate-btn:disabled { opacity: 0.7; cursor: default; }
+.ai-style-select { flex: 0 0 38%; min-width: 0; font-size: 13px; border-radius: 10px; }
+.ai-desc-foot { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.4; }
+.ai-desc-clear { background: none; border: none; color: var(--muted); font-size: 12px; text-decoration: underline; cursor: pointer; padding: 0; flex: 0 0 auto; }
+
+/* Quick forms during an estimate (Dec 2026): Save & continue pinned at the bottom of the visible screen */
+.tq-sheet { position: fixed; left: 0; right: 0; top: 0; height: 100%; height: 100dvh; z-index: 99995; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; }
+.tq-sheet-panel { width: 100%; max-height: calc(100% - 24px); display: flex; flex-direction: column; background: var(--surface); border-radius: 18px 18px 0 0; box-sizing: border-box; overflow: hidden; }
+.tq-sheet-body { flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 20px 18px 8px; }
+.tq-sheet-foot { flex: 0 0 auto; padding: 10px 18px calc(env(safe-area-inset-bottom, 0px) + 12px); border-top: 1px solid var(--border); background: var(--surface); box-shadow: 0 -6px 12px -8px rgba(0,0,0,.25); display: flex; flex-direction: column; gap: 4px; }
+.tq-sheet-save { width: 100%; padding: 14px; font-size: 16px; }
+.tq-sheet-cancel { background: none; border: none; color: var(--muted); font-size: 14px; font-weight: 600; padding: 8px; cursor: pointer; }
+.tq-sheet-title { font-size: 19px; font-weight: 800; color: var(--ink); margin-bottom: 4px; }
+.tq-sheet-intro { font-size: 14px; color: var(--muted); line-height: 1.5; margin-bottom: 14px; }
+.tq-sheet-q { font-weight: 800; color: var(--ink); margin: 6px 0 8px; }
+.tq-field { margin-bottom: 12px; }
+.tq-field > label { display: block; font-size: 13px; font-weight: 700; color: var(--ink); margin-bottom: 5px; }
+.tq-field input { width: 100%; box-sizing: border-box; font-size: 16px; }
+.tq-opt { font-weight: 400; color: var(--muted); }
+.tq-money { display: flex; align-items: center; gap: 8px; }
+.tq-money input { flex: 1; min-width: 0; }
+.tq-money span { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.tq-choice { display: flex; gap: 8px; }
+.tq-choice button { flex: 1; padding: 12px; }
+.tq-field-hint { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+.tq-field-error { font-size: 13px; color: var(--red, #d33); font-weight: 600; margin-top: 5px; }
+.tq-invalid { border-color: var(--red, #d33) !important; }
+
+/* Long forms (Settings, Add Customer, Edit Job): Save stays on screen while scrolling */
+#screen-settings .form-actions, #screen-add-customer .form-actions, #screen-edit-job .form-actions {
+    position: sticky; bottom: 0; z-index: 60; background: var(--bg); margin-left: -2px; margin-right: -2px;
+    padding: 10px 2px calc(10px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -8px 12px -8px rgba(0,0,0,.18);
+}
+body.has-bottom-nav #screen-settings .form-actions, body.has-bottom-nav #screen-add-customer .form-actions, body.has-bottom-nav #screen-edit-job .form-actions {
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px)); padding-bottom: 10px;
+}
+
+/* Room → Labour → £/m²: the rate this room is priced at */
+.labour-m2-opts { background: var(--bg, transparent); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.labour-m2-row { font-size: 15px; color: var(--ink); line-height: 1.5; }
+.labour-m2-why { font-size: 12px; color: var(--muted); font-weight: 400; }
+.labour-m2-note { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.labour-m2-change { margin-top: 8px; background: none; border: none; padding: 0; color: var(--amber, #E07A2F); font-weight: 700; font-size: 14px; text-decoration: underline; cursor: pointer; }
+
+/* New estimate: who supplies the tiles (two buttons, one picked) */
+.nj-supply-pick { display: flex; gap: 8px; }
+.nj-supply-pick button { flex: 1; padding: 12px 10px; font-size: 15px; font-weight: 600; border: 1.5px solid var(--border); background: transparent; color: var(--ink); border-radius: 10px; }
+.nj-supply-pick button.on { background: var(--amber); border-color: var(--amber); color: #1e2328; }
