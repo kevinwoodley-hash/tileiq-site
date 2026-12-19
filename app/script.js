@@ -5518,7 +5518,7 @@ function renderHomeDashboard() {
     w.schedule = `<div>
         <div style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;">
             <span style="font-size:13px;font-weight:700;color:var(--ink);">This week's schedule${scheduleWeek.length ? " · " + scheduleWeek.length : ""}</span>
-            <span onclick="goCalendar()" style="font-size:14px;color:#8a6000;font-weight:700;background:var(--amber-lt);padding:6px 12px;border-radius:99px;cursor:pointer;white-space:nowrap;">📅 Calendar →</span>
+            <span onclick="goCalendar()" style="font-size:14px;color:var(--ink);font-weight:700;background:var(--amber-lt);border:1px solid var(--amber);padding:6px 12px;border-radius:99px;cursor:pointer;white-space:nowrap;">📅 Calendar →</span>
         </div>
         ${scheduleWeek.length ? scheduleWeek.map(j => {
             const addr    = [j.address, j.city].filter(Boolean).join(", ");
@@ -6004,7 +6004,7 @@ function renderDashboard() {
         // steps can shrink and "In Progress" wraps onto two lines, rather than "Complete" running off the card
         const progressHtml = `<div style="display:flex;align-items:flex-start;gap:0;width:100%;margin-bottom:10px;">` +
             steps.map((s, i) => {
-                const dot = `<div style="display:flex;flex-direction:column;align-items:center;gap:2px;flex:0 1 auto;"><div style="width:18px;height:18px;border-radius:50%;background:${s.done ? "#10b981" : "#1e293b"};border:2px solid ${s.done ? "#10b981" : "#334155"};display:flex;align-items:center;justify-content:center;font-size:9px;color:#fff;">${s.done ? "✓" : ""}</div><div style="font-size:clamp(8px,2.5vw,10px);font-weight:600;color:${s.done ? "#10b981" : "#475569"};text-align:center;line-height:1.15;">${s.label}</div></div>`;
+                const dot = `<div style="display:flex;flex-direction:column;align-items:center;gap:2px;flex:0 1 auto;"><div style="width:18px;height:18px;border-radius:50%;background:${s.done ? "#10b981" : "#1e293b"};border:2px solid ${s.done ? "#10b981" : "#334155"};display:flex;align-items:center;justify-content:center;font-size:9px;color:#fff;">${s.done ? "✓" : ""}</div><div style="font-size:clamp(8px,2.5vw,10px);font-weight:600;color:${s.done ? "#059669" : "var(--muted)"};text-align:center;line-height:1.15;">${s.label}</div></div>`;
                 const line = i < steps.length - 1 ? `<div style="flex:1;height:2px;background:${s.done ? "#10b981" : "#1e293b"};margin:9px 0 0;min-width:3px;"></div>` : "";
                 return dot + line;
             }).join("") + `</div>`;
@@ -6028,8 +6028,8 @@ function renderDashboard() {
             ${progressHtml}
             <div style="display:flex;gap:8px;" onclick="event.stopPropagation()">
                 <button onclick="currentJobId=\'${j.id}\';goEditJob()" class="btn-secondary btn-sm" style="flex:1;">✏ Edit Customer</button>
-                <button onclick="event.stopPropagation();currentJobId=\'${j.id}\';toggleArchiveJob()" class="btn-secondary btn-sm" style="flex:1;color:#94a3b8;border-color:#334155;">${j.jobArchived ? "↩ Unarchive" : "📦 Archive"}</button>
-                <button onclick="currentJobId=\'${j.id}\';deleteJob()" class="btn-secondary btn-sm" style="flex:1;color:#f87171;border-color:#f87171;">🗑 Delete</button>
+                <button onclick="event.stopPropagation();currentJobId=\'${j.id}\';toggleArchiveJob()" class="btn-secondary btn-sm" style="flex:1;color:var(--muted);border-color:var(--border);">${j.jobArchived ? "↩ Unarchive" : "📦 Archive"}</button>
+                <button onclick="currentJobId=\'${j.id}\';deleteJob()" class="btn-secondary btn-sm" style="flex:1;color:#dc2626;border-color:#dc2626;">🗑 Delete</button>
             </div>
         </div>`;
     }).join("");
@@ -6294,7 +6294,7 @@ function goNewJob() {
         pasteBtn.id = "paste-from-msg-btn";
         pasteBtn.type = "button";
         pasteBtn.textContent = "📋 Paste from message";
-        pasteBtn.style.cssText = "width:100%;padding:11px;margin-bottom:14px;background:transparent;border:1px dashed var(--amber,#E07A2F);color:var(--amber,#E07A2F);border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;";
+        pasteBtn.style.cssText = "width:100%;padding:11px;margin-bottom:14px;background:transparent;border:1px dashed var(--amber,#E07A2F);color:var(--ink);border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;";
         pasteBtn.onclick = () => withAccount(showPasteExtract);
         njName.closest(".form-card, .field-group")?.parentElement?.insertBefore(pasteBtn, njName.closest(".form-card, .field-group")) ||
         njName.parentElement?.insertBefore(pasteBtn, njName);
@@ -9691,7 +9691,7 @@ function renderJobView() {
             const current = i === currentIdx;
             const dot = `<div data-setstatus="${p.key}" style="display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;flex-shrink:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent;padding:4px 2px;">
                 <div style="width:28px;height:28px;border-radius:50%;background:${done ? "#10b981" : current ? "#f59e0b" : "#1e293b"};border:2px solid ${done ? "#10b981" : current ? "#f59e0b" : "#334155"};display:flex;align-items:center;justify-content:center;font-size:9px;color:#fff;">${done ? "✓" : current ? "●" : ""}</div>
-                <div style="font-size:9px;font-weight:${current ? "700" : "400"};color:${done ? "#10b981" : current ? "#f59e0b" : "#475569"};white-space:nowrap;">${p.label}</div>
+                <div style="font-size:9px;font-weight:${current ? "700" : "400"};color:${done ? "#059669" : current ? "#d97706" : "var(--muted)"};white-space:nowrap;">${p.label}</div>
             </div>`;
             const line = i < PIPELINE.length - 1 ? `<div style="flex:1;min-width:8px;height:2px;background:${done ? "#10b981" : "#1e293b"};margin-bottom:14px;"></div>` : "";
             return dot + line;
@@ -13797,7 +13797,7 @@ function settingsTab(tab) {
             panel.classList.add("hidden-panel");
             panel.style.display = "none";
         }
-        btn.style.color        = active ? "#f59e0b" : "var(--text-muted)";
+        btn.style.color        = active ? "var(--ink)" : "var(--muted)";
         btn.style.borderBottom = active ? "2px solid #f59e0b" : "2px solid transparent";
     });
     // Reset scroll to top when switching tabs
@@ -14732,7 +14732,7 @@ function renderCalendar() {
         // where "today" and "the day you tapped" are two different things.
         const cellBg     = isSelected ? "rgba(245,158,11,0.14)" : isBusy ? "rgba(66,133,244,0.14)" : "transparent";
         const cellBorder = isSelected ? "1px solid #f59e0b" : (isBusy ? "1px solid rgba(66,133,244,0.5)" : "1px solid transparent");
-        const numColor   = isWeekend ? "#94a3b8" : "var(--text-primary)";
+        const numColor   = isWeekend ? "var(--muted)" : "var(--text-primary)";
         const radius     = "8px";
 
         // Today's date sits inside a filled circle (Google-style) regardless
