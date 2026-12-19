@@ -1527,3 +1527,67 @@ body.has-bottom-nav #screen-settings .form-actions, body.has-bottom-nav #screen-
 .ee-sub { font-size: 12px; color: var(--muted); }
 .ee-go { color: var(--muted); font-size: 20px; }
 .ee-remove { flex: 0 0 auto; background: none; border: 1px solid var(--border); border-radius: 12px; color: #dc2626; font-weight: 700; font-size: 13px; padding: 0 12px; cursor: pointer; }
+
+
+/* ══ Computers and tablets in a browser (Dec 2026) ══════════════════════════════════════════════
+   Only with html.tq-web (set in index.html when not the Android/iOS app), so the apps are unchanged.
+   Phones (under 768 px) keep the phone layout. Tablets: content centred at a readable width, lists in
+   two columns. Laptops (1024 px+): the bottom bar becomes a sidebar, wider lists, the estimate beside
+   its preview, Sketch with its controls alongside. Large monitors: widths capped so nothing stretches. */
+@media (min-width: 768px) {
+    html.tq-web { --tq-page: 760px; }
+    html.tq-web .page-body,
+    html.tq-web .screen > .app-header > * { width: 100%; max-width: var(--tq-page); margin-left: auto; margin-right: auto; box-sizing: border-box; }
+    html.tq-web .app-header::before { height: 8px; min-height: 8px; }
+    /* Screens whose content isn't in a .page-body (the calendar, Settings' tabs) */
+    html.tq-web :is(#screen-calendar, #screen-settings) > :not(.app-header):not(.page-body):not(script) { width: 100%; max-width: var(--tq-page); margin-left: auto; margin-right: auto; box-sizing: border-box; }
+    html.tq-web .stype-row { grid-template-columns: repeat(4, 1fr); }
+    /* Lists as cards in columns */
+    html.tq-web #jobs-list, html.tq-web #customers-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; align-items: start; }
+    html.tq-web #jobs-list > *, html.tq-web #customers-list > * { margin: 0 !important; }
+    html.tq-web #jobs-list > .empty-state, html.tq-web #customers-list > :only-child { grid-column: 1 / -1; }
+    /* Bottom sheets sit in the middle of the screen at a sensible width */
+    html.tq-web .tq-sheet { align-items: center; justify-content: center; }
+    html.tq-web .tq-sheet-panel { max-width: 560px; border-radius: 18px; max-height: calc(100% - 64px); }
+}
+@media (min-width: 1024px) {
+    /* Wider screens for lists and overviews; forms stay at a comfortable width */
+    html.tq-web { --tq-page: 840px; }
+    html.tq-web :is(#screen-home, #screen-dashboard, #screen-customers, #screen-calendar, #screen-money, #screen-job) { --tq-page: 1040px; }
+    html.tq-web #screen-quote { --tq-page: 1240px; }
+
+    /* The bottom bar becomes a sidebar on the left */
+    html.tq-web body.has-bottom-nav #app { margin-left: 220px; width: calc(100% - 220px); }
+    html.tq-web body.has-bottom-nav #bottom-nav { top: 0 !important; bottom: 0 !important; left: 0 !important; right: auto !important; width: 220px;
+        flex-direction: column !important; align-items: stretch !important; justify-content: flex-start; gap: 4px;
+        padding: 22px 12px !important; border-top: none !important; border-right: 1px solid #1e293b; box-sizing: border-box; }
+    html.tq-web body.has-bottom-nav #bottom-nav::before { content: "TileIQ Pro"; font-family: 'Syne', sans-serif; font-weight: 800; font-size: 21px; color: #f59e0b; padding: 4px 12px 22px; }
+    html.tq-web body.has-bottom-nav #bottom-nav > button { flex: 0 0 auto !important; flex-direction: row !important; justify-content: flex-start !important; align-items: center !important;
+        gap: 12px !important; width: 100%; padding: 11px 12px !important; font-size: 15px !important; font-weight: 600; border-radius: 10px; text-align: left; }
+    html.tq-web body.has-bottom-nav #bottom-nav > button:hover { background: rgba(255,255,255,.06); }
+    html.tq-web body.has-bottom-nav #bottom-nav > button[style*="245, 158, 11"],
+    html.tq-web body.has-bottom-nav #bottom-nav > button[style*="#f59e0b"] { background: rgba(245,158,11,.12); }
+    /* Nothing sits on a bottom bar any more */
+    html.tq-web body.has-bottom-nav .page-body { padding-bottom: 32px !important; }
+    html.tq-web body.has-bottom-nav .sticky-actions,
+    html.tq-web body.has-bottom-nav :is(#screen-settings, #screen-add-customer, #screen-edit-job) .form-actions { bottom: 0; padding-bottom: 12px; }
+    html.tq-web body.has-bottom-nav :is(#start-here, #guide-tip) { bottom: 20px; }
+
+    /* Estimate: the total, Edit estimate, description and Send on the left; the estimate itself beside them */
+    html.tq-web #screen-quote > .page-body { display: grid; grid-template-columns: minmax(0, 460px) minmax(0, 1fr); column-gap: 24px; align-items: start; }
+    html.tq-web #screen-quote > .page-body > * { grid-column: 1; }
+    html.tq-web #screen-quote > .page-body > #quote-output { grid-column: 2; grid-row: 1 / span 20; }
+
+    /* Sketch: a big drawing area with its controls and measurements alongside */
+    html.tq-web #sketch-overlay:not(.hidden) { display: grid !important; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto auto auto 1fr; }
+    html.tq-web #sketch-overlay > :first-child { grid-column: 1 / -1; }
+    html.tq-web #sketch-canvas { grid-column: 1; grid-row: 2 / span 3; width: 100%; height: 100%; border-right: 1px solid var(--border); }
+    html.tq-web :is(#sketch-draw-controls, #sketch-measure-panel, #sketch-continue-prompt) { grid-column: 2; }
+    html.tq-web #sketch-draw-controls { padding-top: 16px !important; }
+    html.tq-web #sketch-measure-panel { max-height: none !important; }
+}
+@media (min-width: 1600px) {
+    html.tq-web :is(#screen-home, #screen-dashboard, #screen-customers, #screen-calendar, #screen-money, #screen-job) { --tq-page: 1280px; }
+    html.tq-web #screen-quote { --tq-page: 1360px; }
+    html.tq-web #screen-quote > .page-body { grid-template-columns: minmax(0, 500px) minmax(0, 1fr); }
+}
