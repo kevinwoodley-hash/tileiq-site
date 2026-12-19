@@ -1511,3 +1511,19 @@ body.has-bottom-nav #screen-settings .form-actions, body.has-bottom-nav #screen-
 .nj-supply-pick { display: flex; gap: 8px; }
 .nj-supply-pick button { flex: 1; padding: 12px 10px; font-size: 15px; font-weight: 600; border: 1.5px solid var(--border); background: transparent; color: var(--ink); border-radius: 10px; }
 .nj-supply-pick button.on { background: var(--amber); border-color: var(--amber); color: #1e2328; }
+
+/* Estimate screen: Edit estimate and Preview under Send, and the revision line */
+.quote-edit-row { display: flex; gap: 8px; margin-top: 10px; }
+.quote-edit-row button { flex: 1; padding: 12px 8px; font-size: 15px; font-weight: 700; }
+.quote-revision-line { justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.quote-revision-line button { background: none; border: none; color: var(--ink); text-decoration: underline; font-weight: 700; font-size: 13px; padding: 4px 0; cursor: pointer; }
+/* Edit estimate sheet: one row per thing that can change */
+.ee-list { display: flex; flex-direction: column; gap: 8px; }
+.ee-row { display: flex; gap: 8px; align-items: stretch; }
+.ee-item { flex: 1; display: flex; align-items: center; gap: 12px; text-align: left; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px; color: var(--ink); cursor: pointer; min-height: 52px; }
+.ee-icon { font-size: 20px; width: 26px; text-align: center; flex: 0 0 auto; }
+.ee-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ee-title { font-weight: 700; font-size: 15px; }
+.ee-sub { font-size: 12px; color: var(--muted); }
+.ee-go { color: var(--muted); font-size: 20px; }
+.ee-remove { flex: 0 0 auto; background: none; border: 1px solid var(--border); border-radius: 12px; color: #dc2626; font-weight: 700; font-size: 13px; padding: 0 12px; cursor: pointer; }

@@ -199,6 +199,8 @@ const DEDUCT_PRESETS = {
 
 /* ─── HELPERS ────────────────────────────────────────────────── */
 function show(id) {
+    // Going somewhere else from the bottom bar ends a change started from Edit estimate
+    if (["screen-home", "screen-dashboard", "screen-customers", "screen-calendar", "screen-money"].includes(id)) estimateEditFor = null;
     document.querySelectorAll(".screen").forEach(s => {
         s.classList.add("hidden");
         s.scrollTop = 0;
@@ -6627,8 +6629,15 @@ function syncQuoteSendBar() {
     if (!bar) return;
     const j = getJob();
     const inv = quoteScreenMode === "invoice";
-    const showBar = !!j && !inv && !j.quoteSentAt;
+    const showBar = !!j && !inv && (!j.quoteSentAt || !!j.revisionPending);
     bar.style.display = showBar ? "flex" : "none";
+    const big = document.getElementById("quote-send-big");
+    if (big) big.textContent = j && j.revisionPending ? "📤 Send revised estimate" : "📤 Send estimate";
+    const editRow = document.getElementById("quote-edit-row");
+    if (editRow) editRow.style.display = !!j && !inv ? "flex" : "none";
+    const headPreview = document.getElementById("quote-head-preview");   // one Preview on screen
+    if (headPreview) headPreview.style.display = !!j && !inv ? "none" : "";
+    renderEstimateRevisionLine(j, inv);
     // One Send on screen: the big one until it's sent, then the header one (send again, or the invoice)
     const head = document.getElementById("quote-send-btn");
     if (head) head.style.display = showBar ? "none" : "";
@@ -6636,6 +6645,200 @@ function syncQuoteSendBar() {
     const convert = document.getElementById("quote-convert-btn");
     if (convert) convert.style.display = (!inv && j && (j.quoteSentAt || j.quoteToken && j.quoteStatus)) ? "" : "none";
     updateQuoteSummary();
+}
+// ── Edit estimate (Dec 2026) ──
+// One button on the Estimate screen that lists everything the tiler can change, each opening the
+// screen TileIQ already has for it (Edit Job, the room form, the prices sheet, the description and
+// Options on this screen). Saving there comes straight back here, repriced. Nothing is priced any
+// differently: the estimate is drawn from the rooms as before.
+// Once an estimate has been sent, what the customer was sent is kept (j.estimateHistory) before the
+// first change, and the changed one becomes a revised estimate to send. An accepted estimate is
+// never changed silently, and an invoice already sent keeps its own figures (j.invoiceTotals).
+var estimateEditFor = null;          // job id while a change started from Edit estimate is open
+function estimateWasSent(j) { return !!(j && !j.isDemo && j.quoteSentAt); }
+function estimateWasAccepted(j) { return !!j && (j.quoteStatus === "accepted" || ["accepted", "scheduled", "in_progress", "complete"].includes(j.status)); }
+function fmtShortDate(iso) { try { return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); } catch (_) { return ""; } }
+
+// The estimate as the customer was sent it, drawn now (before anything changes), without images
+function drawEstimateForKeeping(j) {
+    const out = document.getElementById("quote-output");
+    if (!out) return { html: "", total: "" };
+    const onQuote = !document.getElementById("screen-quote")?.classList.contains("hidden") && quoteScreenMode === "quote";
+    const keepMode = quoteScreenMode;
+    try {
+        if (!onQuote) {
+            quoteScreenMode = "quote";
+            const v = document.getElementById("q-vat"); if (v) v.value = settings.applyVat !== false ? "true" : "false";
+            renderQuote();
+        }
+        const grand = [...out.querySelectorAll(".quote-totals .quote-total-row")].find(r => r.classList.contains("quote-grand"));
+        const html = out.innerHTML.replace(/<img\b[^>]*>/gi, "");
+        return { html, total: grand ? (grand.lastElementChild?.textContent || "").trim() : "" };
+    } catch (e) { return { html: "", total: "" }; }
+    finally { quoteScreenMode = keepMode; }
+}
+// Before the first change to an estimate that has been sent: keep it, and mark this one a revision
+function keepSentEstimate(j) {
+    if (!estimateWasSent(j) || j.revisionPending) return;
+    const drawn = drawEstimateForKeeping(j);
+    const history = j.estimateHistory || [];
+    history.push({
+        revision: j.estimateRevision || 1,
+        sentAt: j.quoteSentAt, status: j.quoteStatus || "pending", respondedAt: j.quoteRespondedAt || null,
+        total: drawn.total, html: drawn.html, token: j.quoteToken || null,
+        rooms: JSON.parse(JSON.stringify(j.rooms || [])), description: j.description || "",
+        keptAt: new Date().toISOString()
+    });
+    j.estimateHistory = history.slice(-5);           // the last five versions are plenty
+    j.estimateRevision = (j.estimateRevision || 1) + 1;
+    j.revisionPending = true;
+    saveAll();
+}
+// After a change that started from Edit estimate: back on the estimate, repriced
+function backToEstimateAfterEdit(j) {
+    if (!j || estimateEditFor !== j.id || !(j.rooms || []).length) { estimateEditFor = null; return false; }
+    estimateEditFor = null;
+    goQuote();
+    return true;
+}
+
+function openEditEstimate() {
+    const j = getJob();
+    if (!j) return;
+    if (estimateWasSent(j) && !j.revisionPending) { askReviseSentEstimate(j); return; }
+    showEditEstimateSheet(j);
+}
+function askReviseSentEstimate(j) {
+    const who = esc(j.customerName || "Your customer");
+    const when = fmtShortDate(j.quoteSentAt);
+    const total = esc(drawEstimateForKeeping(j).total || "");
+    const accepted = estimateWasAccepted(j);
+    const invoiced = !!(j.invoiceTotals || j.invoicedAt);
+    const lines = [
+        accepted
+            ? `${who} accepted this estimate${j.quoteRespondedAt ? ` on ${fmtShortDate(j.quoteRespondedAt)}` : ""}. Changing it makes a revised estimate for them to accept again.`
+            : `You sent this estimate${when ? ` on ${when}` : ""}. Changing it makes a revised estimate for you to send.`,
+        `The one you sent${total ? ` (${total})` : ""} is kept, so you can always look back at it.`,
+        invoiced ? "The invoice you've sent isn't changed. If the price changes, send a new invoice afterwards." : ""
+    ].filter(Boolean);
+    tqFormSheet({
+        id: "revise-estimate-sheet",
+        title: "Make a revised estimate?",
+        body: lines.map(l => `<p class="tq-sheet-intro" style="margin-bottom:10px;">${l}</p>`).join(""),
+        save: "Make a revised estimate", cancel: "Keep it as sent",
+        onSave(api) {
+            keepSentEstimate(j);
+            try { TQA.track("estimate_revision_started", { accepted, invoiced }); } catch (_) {}
+            api.close();
+            syncQuoteSendBar();
+            showEditEstimateSheet(j);
+        }
+    });
+}
+function showEditEstimateSheet(j) {
+    const rooms = j.rooms || [];
+    const row = (act, icon, title, sub, extra = "") => `<div class="ee-row"><button type="button" class="ee-item" data-ee="${act}">
+        <span class="ee-icon">${icon}</span><span class="ee-text"><span class="ee-title">${title}</span>${sub ? `<span class="ee-sub">${sub}</span>` : ""}</span><span class="ee-go">›</span></button>${extra}</div>`;
+    const roomRows = rooms.map((r, i) => {
+        const area = Number(r.area) > 0 ? `${Number(r.area).toFixed(2)} m²` : "";
+        return row(`room:${i}`, "📐", esc(r.name || `Room ${i + 1}`), [area, "measurements, Sketch, work, extras, wastage, labour"].filter(Boolean).join(" · "),
+            `<button type="button" class="ee-remove" data-ee="remove:${i}" aria-label="Remove ${esc(r.name || "this room")}">Remove</button>`);
+    }).join("");
+    const f = tqFormSheet({
+        id: "edit-estimate-sheet",
+        title: "Edit estimate",
+        intro: j.revisionPending ? `Revision ${j.estimateRevision || 2}. Nothing goes to ${esc(j.customerName || "your customer")} until you send it.` : "Pick what to change. Saving brings you straight back to the estimate.",
+        body: `<div class="ee-list">
+            ${row("details", "👤", "Customer and job details", "name, contact, address, who supplies the tiles")}
+            ${roomRows}
+            ${row("add", "＋", "Add a room", "")}
+            ${row("prices", "💷", "Your prices", "labour per m², day rate, tile price")}
+            ${row("desc", "📝", "Description of the work", j.description ? "written" : "not written yet")}
+            ${row("options", "⚙️", `${taxLabel()}, validity and breakdown`, "")}
+        </div>`,
+        save: "Done", cancel: "",
+        onSave(api) { api.close(); }
+    });
+    f.el.querySelectorAll("[data-ee]").forEach(b => b.addEventListener("click", () => {
+        const [what, n] = b.dataset.ee.split(":");
+        const idx = parseInt(n, 10);
+        if (what === "remove") {
+            if (rooms.length === 1) { alert("An estimate needs at least one room. Add the new room first, then remove this one."); return; }
+            f.close();
+            deleteRoom(idx);                                  // asks first, keeps a sent estimate first
+            goQuote(); showEditEstimateSheet(getJob());
+            return;
+        }
+        f.close();
+        try { TQA.track("edit_estimate_pick", { what }); } catch (_) {}
+        if (what === "details") { estimateEditFor = j.id; goEditJob(); }
+        else if (what === "room") { estimateEditFor = j.id; goEditRoom(idx); }
+        else if (what === "add") { estimateEditFor = j.id; goAddRoom(); }
+        else if (what === "prices") askFirstSendCheckThen(j, () => {}, { pricesOnly: true, where: "edit_estimate" });
+        else if (what === "desc") {
+            const card = document.getElementById("ai-desc-card");
+            card?.scrollIntoView({ block: "center", behavior: "smooth" });
+            setTimeout(() => document.getElementById("quote-desc-edit")?.focus(), 350);
+        } else if (what === "options") {
+            const o = document.getElementById("q-options"); if (o) o.open = true;
+            o?.scrollIntoView({ block: "start", behavior: "smooth" });
+        }
+    }));
+}
+// Under the total: which version this is, and the ones sent before it
+function renderEstimateRevisionLine(j, inv) {
+    const el = document.getElementById("quote-revision-line");
+    if (!el) return;
+    const hist = (j && j.estimateHistory) || [];
+    if (!j || inv || (!hist.length && !j.revisionPending)) { el.style.display = "none"; el.innerHTML = ""; return; }
+    const rev = j.estimateRevision || 2;
+    const state = j.revisionPending ? "not sent yet" : `sent ${fmtShortDate(j.quoteSentAt)}`;
+    el.innerHTML = `<span>Revision ${rev} · ${state}</span>${hist.length ? `<button type="button" onclick="showEarlierEstimates()">Earlier version${hist.length > 1 ? "s" : ""} (${hist.length})</button>` : ""}`;
+    el.style.display = "flex";
+}
+function showEarlierEstimates() {
+    const j = getJob();
+    const hist = ((j && j.estimateHistory) || []).slice().reverse();
+    if (!hist.length) return;
+    const label = { accepted: "Accepted", declined: "Declined", pending: "Sent" };
+    const f = tqFormSheet({
+        id: "earlier-estimates-sheet",
+        title: "Earlier versions",
+        intro: "What you sent before. They can't be changed.",
+        body: `<div class="ee-list">${hist.map((h, i) => `<div class="ee-row"><button type="button" class="ee-item" data-h="${hist.length - 1 - i}">
+            <span class="ee-icon">📄</span><span class="ee-text"><span class="ee-title">Revision ${h.revision}${h.total ? ` · ${esc(h.total)}` : ""}</span>
+            <span class="ee-sub">${label[h.status] || "Sent"}${h.status === "accepted" || h.status === "declined" ? (h.respondedAt ? ` ${fmtShortDate(h.respondedAt)}` : "") : (h.sentAt ? ` ${fmtShortDate(h.sentAt)}` : "")}</span></span><span class="ee-go">›</span></button></div>`).join("")}</div>`,
+        save: "Close", cancel: "",
+        onSave(api) { api.close(); }
+    });
+    f.el.querySelectorAll("[data-h]").forEach(b => b.addEventListener("click", () => {
+        const h = j.estimateHistory[parseInt(b.dataset.h, 10)];
+        f.close();
+        if (!h || !h.html) { alert("This version wasn't kept as a picture, only its figures."); return; }
+        const preview = document.getElementById("quote-preview-content");
+        if (preview) preview.innerHTML = h.html;
+        show("screen-quote-preview");
+        const t = document.getElementById("quote-preview-title"); if (t) t.textContent = `Revision ${h.revision} (earlier)`;
+        const s = document.getElementById("quote-preview-send-btn"); if (s) s.style.display = "none";
+    }));
+}
+
+// Leaving the room form or Edit Job without saving: ask before the changes are lost
+const _formStart = {};
+function formFingerprint(screenId) {
+    const s = document.getElementById(screenId);
+    if (!s) return "";
+    const vals = [...s.querySelectorAll("input, select, textarea")].map(e => e.type === "checkbox" || e.type === "radio" ? (e.checked ? "1" : "0") : e.value);
+    if (screenId === "screen-room") vals.push(document.getElementById("rm-total")?.textContent || "");
+    return vals.join("\u0001");
+}
+function formMarkClean(screenId) { _formStart[screenId] = formFingerprint(screenId); }
+function leaveForm(screenId) {
+    const start = _formStart[screenId];
+    if (start != null && start !== formFingerprint(screenId) && !confirm("Discard your changes?\n\nYou haven't saved them.")) return;
+    delete _formStart[screenId];
+    if (backToEstimateAfterEdit(getJob())) return;
+    goJob();
 }
 // The total at the top of the Estimate screen is read from the estimate as drawn (renderQuote),
 // so it can never differ from what the customer sees. The Options line says what's set underneath.
@@ -6738,7 +6941,8 @@ function askFirstSendCheckThen(j, next, opts = {}) {
     const f = tqFormSheet({
         id: "first-send-sheet",
         title: opts.pricesOnly ? "Are these your prices?" : "Before your first estimate goes out",
-        intro: opts.pricesOnly ? "Confirm or adjust your prices. Every estimate uses them, and you can change them later in Settings."
+        intro: opts.where === "edit_estimate" ? "Your prices for every estimate. Changing one here reprices this estimate straight away."
+            : opts.pricesOnly ? "Confirm or adjust your prices. Every estimate uses them, and you can change them later in Settings."
             : "Two quick checks. You only do this once, and you can change them later in Settings.",
         body: `${opts.pricesOnly ? "" : `<div class="tq-sheet-q">Are you ${taxLabel()} registered?</div>
             <div class="tq-field" id="fs-vat-field"><div class="tq-choice">
@@ -6782,7 +6986,7 @@ function askFirstSendCheckThen(j, next, opts = {}) {
             // From the guide only the prices were asked, so the VAT question still comes before the first send
             if (opts.pricesOnly) settings.pricesConfirmed = true; else settings.firstSendChecked = true;
             portfolioSaveSettings();
-            try { TQA.track("first_send_check", { vat_registered: v, prices_changed: changed.join(",") || "none", where: opts.pricesOnly ? "guide" : "first_send" }); } catch (_) {}
+            try { TQA.track("first_send_check", { vat_registered: v, prices_changed: changed.join(",") || "none", where: opts.where || (opts.pricesOnly ? "guide" : "first_send") }); } catch (_) {}
             api.close();
             // Back on the estimate with the confirmed VAT and prices (keeping its validity and breakdown
             // choices), then on to whatever comes next
@@ -6819,9 +7023,11 @@ function askFirstSendCheckThen(j, next, opts = {}) {
 // Save each room of a job again through the room form, so it's priced with the current settings
 // exactly as if the tiler had opened it and tapped Save. A day-rate room still on the old day rate
 // moves to the new one; anything the tiler typed into the room itself is kept.
+var _repricingRooms = false;
 function repriceJobRooms(j, oldDayRate, newDayRate) {
     const keepId = currentJobId;
     currentJobId = j.id;
+    _repricingRooms = true;
     (j.rooms || []).forEach((room, idx) => {
         try {
             goEditRoom(idx);
@@ -6831,6 +7037,7 @@ function repriceJobRooms(j, oldDayRate, newDayRate) {
             saveRoom();
         } catch (e) { console.warn("reprice room", idx, e.message); }
     });
+    _repricingRooms = false;
     currentJobId = keepId || j.id;
 }
 
@@ -10084,6 +10291,7 @@ function advanceStatus() {
 
 function deleteRoom(idx) {
     if (!confirm("Delete this room?")) return;
+    keepSentEstimate(getJob());
     getJob().rooms.splice(idx, 1);
     finRefreezeQuoteFigures(getJob());
     saveAll();
@@ -10148,12 +10356,14 @@ function goEditJob() {
     document.getElementById("ej-cis-rc-wrap").style.display = cisOn ? "" : "none";
     applyRegionUnitsArea();
     show("screen-edit-job");
+    formMarkClean("screen-edit-job");
 }
 
 function saveEditJob() {
     const name = document.getElementById("ej-name").value.trim();
     if (!name) { alert("Customer name is required."); return; }
     const j = getJob();
+    keepSentEstimate(j);
     j.customerName = name;
     j.phone        = document.getElementById("ej-phone").value.trim();
     j.email        = document.getElementById("ej-email").value.trim();
@@ -10177,6 +10387,7 @@ function saveEditJob() {
     // CIS on or off changes the materials markup, so an accepted job's materials estimate is
     // taken again once the job screen has repriced the rooms.
     if (wasCis !== !!(j.cis && j.cis.applies) && j.quoteFigures) { finRefreezeQuoteFigures(j); renderJobView(); }
+    backToEstimateAfterEdit(j);        // opened from Edit estimate: back on the estimate
 }
 
 /* ================================================================
@@ -10756,6 +10967,7 @@ function goAddRoom() {
     // and the measurements for that appear. Later rooms open on Full Room as before.
     if (!(job?.rooms || []).length) rmSetTypeChosen(false);
     show("screen-room");
+    formMarkClean("screen-room");
     // Opens at the top ("What are you tiling?"). The room name is optional and now last on the
     // screen, so it's no longer focused on opening: that scrolled to the bottom and raised the keyboard.
 }
@@ -10911,6 +11123,7 @@ function goEditRoom(idx) {
     rmResetWastageLines();
     rmChecklistRefresh();
     show("screen-room");
+    formMarkClean("screen-room");
 }
 
 /* Show the right measurement form, highlight the right button */
@@ -13764,6 +13977,7 @@ function saveRoom() {
     };
 
     const j = getJob();
+    keepSentEstimate(j);          // sent already: keep what the customer was sent before it changes
     const wasNewRoom = currentRoomIdx === null;
     if (currentRoomIdx === null) { j.rooms.push(room); }
     else                         { j.rooms[currentRoomIdx] = room; }
@@ -13772,6 +13986,7 @@ function saveRoom() {
     saveAll();
     if (wasNewRoom) TQA.estimateCompleted(currentSurfType, j);
     renderJobView();
+    if (!_repricingRooms && backToEstimateAfterEdit(j)) return;
     // A tiler's very first estimate: straight to it, ready to send (Back goes to the job as usual)
     if (wasNewRoom && j.rooms.length === 1 && !j.isDemo && !j.quoteSentAt && firstEstimateStillToSend()) {
         goJob();
@@ -20333,6 +20548,7 @@ async function shareInvoicePdf(pdf, jobId) {
 }
 
 function previewQuote() {
+    applyQuoteScreenMode();     // title and Send as normal (an earlier version shows them differently)
     renderQuote();
     const content = document.getElementById("quote-output")?.innerHTML || "";
     const preview = document.getElementById("quote-preview-content");
@@ -20484,6 +20700,15 @@ async function sendQuoteShare() {
 }
 
 function _markQuoteSent(j, method) {
+    // A revised estimate going out: it's the one the customer now answers (the earlier one is kept in
+    // j.estimateHistory), so it starts again as waiting for their answer
+    if (j.revisionPending) {
+        j.revisionPending = false;
+        j.quoteStatus = "pending";
+        j.quoteSentAt = new Date().toISOString();
+        delete j.quoteRespondedAt; delete j.quoteMessage;
+        try { TQA.track("revised_estimate_sent", { revision: j.estimateRevision || 2 }); } catch (_) {}
+    }
     recordFreeSend(j);
     try { PushPrimer.noteSent(j); } catch (_) {}    // offered later, on Jobs or Home, never mid-estimate
     TQA.track("quote_sent", { method: method || "other" });
@@ -20505,6 +20730,10 @@ function _markQuoteSent(j, method) {
 }
 
 async function buildQuoteUrl(j) {
+    if (j.revisionPending && j.quoteToken && (j.quoteStatus === "accepted" || j.quoteStatus === "declined")) {
+        j.earlierQuoteTokens = [...(j.earlierQuoteTokens || []), j.quoteToken];
+        delete j.quoteToken;
+    }
     getQuoteToken(j);
     let grand = 0, totalMats = 0, totalLabour = 0, totalPrep = 0, totalWallTiles = 0, totalFloorTiles = 0;
     const applyVat = document.getElementById("q-vat")?.value === "true";

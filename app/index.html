@@ -1157,7 +1157,7 @@
 <!-- EDIT JOB -->
 <div id="screen-edit-job" class="screen hidden">
     <header class="app-header"><div class="header-row">
-        <button onclick="goJob()" class="btn-back">← Back</button>
+        <button onclick="leaveForm('screen-edit-job')" class="btn-back">← Back</button>
         <h2 class="header-title">Edit Job</h2>
         <div></div>
     </div></header>
@@ -1272,7 +1272,7 @@
                 <div style="font-size:11.5px;color:var(--muted);margin-top:4px;">Use the reverse charge when the contractor is VAT and CIS registered and hasn't told you in writing they're the end user. Ask your accountant if unsure.</div>
             </div>
             <div class="form-actions">
-                <button onclick="goJob()" class="btn-secondary">Cancel</button>
+                <button onclick="leaveForm('screen-edit-job')" class="btn-secondary">Cancel</button>
                 <button onclick="saveEditJob()" class="btn-primary">Save Changes</button>
             </div>
         </div>
@@ -1282,7 +1282,7 @@
 <!-- ROOM EDITOR -->
 <div id="screen-room" class="screen hidden">
     <header class="app-header"><div class="header-row">
-        <button onclick="goJob()" class="btn-back">← Rooms</button>
+        <button onclick="leaveForm('screen-room')" class="btn-back">← Rooms</button>
         <h2 id="room-screen-title" class="header-title">Add Room</h2>
         <button id="disto-connect-btn" class="disto-btn" style="font-size:12px;padding:7px 10px;">📏 Laser</button>
     </div></header>
@@ -2549,7 +2549,7 @@
         </div>
 
         <div class="form-actions sticky-actions" style="margin-top:14px;">
-            <button onclick="goJob()" class="btn-secondary">Cancel</button>
+            <button onclick="leaveForm('screen-room')" class="btn-secondary">Cancel</button>
             <button onclick="saveRoom()" class="btn-primary">Save Room</button>
         </div>
     </div>
@@ -3171,7 +3171,7 @@
         <button onclick="goJob()" class="btn-back">← Back</button>
         <h2 id="quote-screen-title" class="header-title">Estimate</h2>
         <div style="display:flex;gap:6px;">
-            <button onclick="previewQuote()" class="btn-secondary" style="padding:8px 14px;font-size:14px;">👁 Preview</button>
+            <button id="quote-head-preview" onclick="previewQuote()" class="btn-secondary" style="padding:8px 14px;font-size:14px;">👁 Preview</button>
             <button id="quote-send-btn" onclick="sendQuote()" class="btn-primary" style="padding:8px 14px;font-size:14px;display:none;">📤 Send</button>
         </div>
     </div></header>
@@ -3185,6 +3185,12 @@
                 </div>
                 <div id="quote-summary-total" style="font-size:26px;font-weight:800;color:var(--ink);"></div>
             </div>
+        <!-- Edit estimate (Dec 2026): under the total, so it's on screen without scrolling (showEditEstimateSheet) -->
+        <div id="quote-edit-row" class="quote-edit-row" style="display:none;">
+            <button type="button" id="quote-edit-btn" class="btn-secondary" onclick="openEditEstimate()">✏️ Edit estimate</button>
+            <button type="button" id="quote-preview-btn" class="btn-secondary" onclick="previewQuote()">👁 Preview</button>
+        </div>
+        <div id="quote-revision-line" class="quote-revision-line" style="display:none;"></div>
         <!-- Until this estimate has been sent: one big Send button, always on screen (syncQuoteSendBar) -->
         <!-- Description of the work (Dec 2026): just before Send, so every tiler sees TileIQ can write it.
              Optional; type your own, or AI writes it from the rooms and the work chosen (generateAI). -->
