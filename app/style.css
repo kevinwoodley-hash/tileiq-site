@@ -1653,3 +1653,40 @@ html.tq-web[data-theme="dark"], html.tq-web [data-theme="dark"] { --tq-chrome: #
     html.tq-web body.has-bottom-nav .app-header .header-top > .btn-icon:not(#btn-admin) { display: none; }
     html.tq-web body.has-bottom-nav #screen-calendar .app-header button[onclick="calToday()"] { background: var(--surface) !important; color: var(--ink) !important; border: 1px solid var(--border) !important; }
 }
+
+
+/* Repairs & small jobs (Dec 2026): the fifth type card, its form, and its lines on the estimate */
+.stype-btn.stype-repair { grid-column: span 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.stype-btn.stype-repair span { margin-top: 2px; }
+.stype-btn.stype-repair small { display: block; font-size: 11px; font-weight: 400; color: var(--muted); line-height: 1.3; max-width: 26ch; }
+@media (min-width: 768px) { html.tq-web .stype-btn.stype-repair { grid-column: 1 / -1; flex-direction: row; gap: 10px; } html.tq-web .stype-btn.stype-repair small { max-width: none; } }
+#screen-room.rm-repair #disto-connect-btn { visibility: hidden; }
+#screen-room.rm-repair #rm-labour-card, #screen-room.rm-repair #rm-summary { display: none !important; }
+#rm-form-repair .rp-list { margin-top: 6px; }
+#rm-form-repair .rp-item-fields { display: flex; gap: 10px; padding: 0 0 12px 38px; }
+#rm-form-repair .rp-item-fields label, #rm-form-repair .rp-other-row label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muted); flex: 1; min-width: 0; }
+#rm-form-repair input[type=number], #rm-form-repair input[type=text], #rm-form-repair select { width: 100%; box-sizing: border-box; font-size: 16px; }
+#rm-form-repair .rp-other-row { display: flex; gap: 8px; align-items: flex-end; margin: 8px 0; }
+#rm-form-repair .rp-other-row .rp-grow { flex: 2.4; }
+#rm-form-repair .rp-x { flex: 0 0 40px; height: 44px; background: none; border: 1px solid var(--border); border-radius: 10px; color: var(--muted); font-size: 16px; }
+#rm-form-repair .rp-add { width: 100%; min-height: 48px; margin: 8px 0 12px; background: var(--surface); border: 1.5px dashed var(--amber); color: var(--ink); border-radius: 12px; font-size: 15px; font-weight: 700; cursor: pointer; }
+#rm-form-repair .rp-card { margin-bottom: 10px; }
+#rm-form-repair .rp-methods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0 12px; }
+#rm-form-repair .rp-method { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px; min-height: 76px; background: var(--surface); border: 2px solid var(--border); border-radius: 12px; color: var(--ink); cursor: pointer; text-align: center; }
+#rm-form-repair .rp-method.on { border-color: var(--amber); background: var(--amber-lt); }
+#rm-form-repair .rp-m-icon { font-size: 18px; font-weight: 800; line-height: 1.2; }
+#rm-form-repair .rp-m-label { font-size: 13px; font-weight: 700; }
+#rm-form-repair .rp-m-sub { font-size: 11px; color: var(--muted); line-height: 1.25; }
+#rm-form-repair .rp-note { font-size: 13px; color: var(--muted); line-height: 1.45; margin: 0 0 10px; }
+#rm-form-repair .rp-check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; color: var(--ink); }
+#rm-form-repair .rp-check input { width: 22px; height: 22px; }
+#rm-form-repair .rp-indent { padding-left: 32px; }
+#rm-form-repair .rp-discount { display: flex; gap: 6px; }
+#rm-form-repair .rp-discount select { flex: 0 0 64px; }
+#rm-form-repair .rp-supply { margin-top: 4px; }
+#rm-breakdown .rp-line { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; line-height: 1.5; }
+#rm-breakdown .rp-line-sum { margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(0,0,0,.12); font-weight: 600; }
+.quote-repair { margin: 8px 0 12px; }
+.quote-repair-title { font-weight: 700; margin-bottom: 4px; }
+.quote-repair ul { margin: 0; padding-left: 20px; }
+.quote-repair li { margin: 2px 0; }

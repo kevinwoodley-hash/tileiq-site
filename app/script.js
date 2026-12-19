@@ -83,6 +83,11 @@ let settings = {
     labourM2Wall:  32,
     labourM2Floor: 32,
     dayRate:       200,
+    // Repairs & small jobs: starting rates (the tiler sets their own in Settings → Pricing)
+    hourlyRate:    25,
+    halfDayRate:   100,
+    calloutCharge: 0,     // 0 = no call-out charge
+    minimumCharge: 0,     // 0 = no minimum job charge
     ufhM2Rate:     52,
     ufhFixedCost:  180,
     wetRoomTrayRate: 150,  // £ flat rate for tiling a wet room tray
@@ -725,6 +730,7 @@ const TQA = (() => {
     // New-room estimates: completed only counts for a room that was started as new
     let estimateOpen = false;
     function estimateType(surfType, job) {
+        if (surfType === "repair") return "repair";
         if (surfType === "wall")  return "wall";
         if (surfType === "floor") return "floor";
         if (surfType === "shower" || /bath|shower|wet ?room|en-?suite/i.test(job?.workType || "")) return "bathroom";
@@ -6618,7 +6624,7 @@ function syncNewJobMore() {
 
 // "Kitchen floor" etc when no name's given: Floor, Walls, Shower or Room, numbered if already used
 function defaultRoomName(job) {
-    const base = { floor: "Floor", wall: "Walls", shower: "Shower" }[currentSurfType] || "Room";
+    const base = { floor: "Floor", wall: "Walls", shower: "Shower", repair: "Repair" }[currentSurfType] || "Room";
     const used = new Set((job?.rooms || []).filter((_, i) => i !== currentRoomIdx).map(r => (r.name || "").trim().toLowerCase()));
     if (!used.has(base.toLowerCase())) return base;
     let n = 2;
@@ -6744,6 +6750,8 @@ function showEditEstimateSheet(j) {
         <span class="ee-icon">${icon}</span><span class="ee-text"><span class="ee-title">${title}</span>${sub ? `<span class="ee-sub">${sub}</span>` : ""}</span><span class="ee-go">›</span></button>${extra}</div>`;
     const roomRows = rooms.map((r, i) => {
         const area = Number(r.area) > 0 ? `${Number(r.area).toFixed(2)} m²` : "";
+        if (r.savedType === "repair") return row(`room:${i}`, "🔧", esc(r.name || "Repair"), "the work, how it's priced, materials and charges",
+            `<button type="button" class="ee-remove" data-ee="remove:${i}" aria-label="Remove ${esc(r.name || "this repair")}">Remove</button>`);
         return row(`room:${i}`, "📐", esc(r.name || `Room ${i + 1}`), [area, "measurements, Sketch, work, extras, wastage, labour"].filter(Boolean).join(" · "),
             `<button type="button" class="ee-remove" data-ee="remove:${i}" aria-label="Remove ${esc(r.name || "this room")}">Remove</button>`);
     }).join("");
@@ -6859,6 +6867,17 @@ function leaveForm(screenId) {
     };
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();
+// Repairs & small jobs on the estimate: what's being done, in words (the price is in the totals)
+function repairWorkHtml(j) {
+    const reps = (j.rooms || []).filter(r => r.savedType === "repair" && r.repair);
+    if (!reps.length) return "";
+    return reps.map(r => {
+        const work = Repairs.workList(r.repair);
+        const extra = [Repairs.supplyWords(r.repair)].filter(Boolean);
+        return `<div class="quote-repair"><div class="quote-repair-title">${esc(r.name || "Repair")}</div>
+            <ul>${work.map(w => `<li>${esc(w)}</li>`).join("")}${extra.map(w => `<li>${esc(w.charAt(0).toUpperCase() + w.slice(1))}</li>`).join("")}</ul></div>`;
+    }).join("");
+}
 // The total at the top of the Estimate screen is read from the estimate as drawn (renderQuote),
 // so it can never differ from what the customer sees. The Options line says what's set underneath.
 function updateQuoteSummary() {
@@ -10032,7 +10051,9 @@ function renderJobView() {
         const areaParts = [];
         if (wallM2  > 0) areaParts.push(`🧱 ${fmtArea(wallM2)} ${areaUnit()}`);
         if (floorM2 > 0) areaParts.push(`⬜ ${fmtArea(floorM2)} ${areaUnit()}`);
-        const areaStr = areaParts.join(" · ") || `${fmtArea(r.area||0)} ${areaUnit()}`;
+        const areaStr = r.savedType === "repair"
+            ? `🔧 Repair · ${esc((Repairs.workList(r.repair || {})[0] || "").slice(0, 60))}${Repairs.workList(r.repair || {}).length > 1 ? ` + ${Repairs.workList(r.repair).length - 1} more` : ""}`
+            : (areaParts.join(" · ") || `${fmtArea(r.area||0)} ${areaUnit()}`);
 
         const surfLines = surfaces.map(s => {
             const icon = s.type === "floor" ? "⬜" : "🧱";
@@ -10078,7 +10099,7 @@ function renderJobView() {
             <div class="room-card-header">
                 <div>
                     <div class="room-card-name">${esc(r.name)}</div>
-                    <div class="room-card-meta">${areaStr}${r.tileType ? ` · <span style="color:var(--accent);font-weight:600;">${TILE_TYPE_LABELS[r.tileType] || r.tileType}</span>` : ""}</div>
+                    <div class="room-card-meta">${areaStr}${r.tileType && r.savedType !== "repair" ? ` · <span style="color:var(--accent);font-weight:600;">${TILE_TYPE_LABELS[r.tileType] || r.tileType}</span>` : ""}</div>
                 </div>
                 <div class="room-card-total">${currencySymbol()}${roomGrandTotal(r).toFixed(2)}</div>
             </div>
@@ -10963,6 +10984,7 @@ function updateRoomFloorTileType() {
 function goAddRoom() {
     if (!_resumingWork) TQA.estimateStarted();
     currentRoomIdx    = null;
+    Repairs.start(null); Repairs.state()._forRoom = null;   // a new repair starts empty
     currentSurfType   = "room";
     currentLabourType = "m2";
     document.getElementById("room-screen-title").textContent = "Add Room";
@@ -11109,6 +11131,16 @@ function goAddRoomFromDemo() {
 
 function goEditRoom(idx) {
     const room = getJob().rooms[idx];
+    if (room && room.savedType === "repair") {    // Repairs & small jobs: its own form, filled from the saved repair
+        currentRoomIdx = idx;
+        document.getElementById("room-screen-title").textContent = "Edit Repair";
+        document.getElementById("rm-name").value = room.name || "";
+        Repairs.start(room); Repairs.state()._forRoom = idx;
+        rmSelectType("repair", true);
+        show("screen-room");
+        formMarkClean("screen-room");
+        return;
+    }
     currentRoomIdx    = idx;
     currentSurfType   = room.savedType || "room";
     currentLabourType = room.labourType || "m2";
@@ -11148,10 +11180,25 @@ function goEditRoom(idx) {
 /* Show the right measurement form, highlight the right button */
 function rmSelectType(type, isEdit) {
     currentSurfType = type;
-    ["room","floor","wall","shower"].forEach(t => {
-        document.getElementById("rm-form-" + t).classList.toggle("hidden", t !== type);
-        document.getElementById("stype-btn-" + t).classList.toggle("stype-active", t === type);
+    ["room","floor","wall","shower","repair"].forEach(t => {
+        document.getElementById("rm-form-" + t)?.classList.toggle("hidden", t !== type);
+        document.getElementById("stype-btn-" + t)?.classList.toggle("stype-active", t === type);
     });
+    // Repairs & small jobs: its own form; no measurements, tiles or labour card
+    document.getElementById("screen-room")?.classList.toggle("rm-repair", type === "repair");
+    const rTitle = document.getElementById("room-screen-title");
+    if (rTitle && /^Add (Room|Repair)$/.test(rTitle.textContent)) rTitle.textContent = type === "repair" ? "Add Repair" : "Add Room";
+    const rSave = document.querySelector('#screen-room .sticky-actions button[onclick="saveRoom()"]');
+    if (rSave) rSave.textContent = type === "repair" ? "Save Repair" : "Save Room";
+    const rTot = document.getElementById("rm-total-label");
+    if (rTot) rTot.textContent = type === "repair" ? "Estimated Total (before " + taxLabel() + ")" : "Estimated Room Total";
+    if (type === "repair") {
+        if (!isEdit && !(Repairs.state() && Repairs.state()._forRoom === currentRoomIdx)) { Repairs.start(null); Repairs.state()._forRoom = currentRoomIdx; }
+        rmSetTypeChosen(true);
+        Repairs.render();
+        try { if (!isEdit) TQA.track("repair_estimate_started"); } catch (_) {}
+        return;
+    }
     syncRoomJumpNavOffset();
     rmVisitedSections = new Set();
     rmActiveSection = null;
@@ -13499,6 +13546,7 @@ function calcSealantCost(roomOrForm) {
 // documents that list it separately.
 // Callers that need today's prices run calcSurface() over the surfaces first.
 function roomPriceParts(room) {
+    if (room && room.savedType === "repair") return repairPriceParts(room);
     const surfaces = room.surfaces || [];
     const sum = key => surfaces.reduce((a, s) => a + (parseFloat(s[key]) || 0), 0);
     const nicheCost = getNicheSurfaces(null, room.niches).reduce((a, n) => a + n.labourCost, 0);
@@ -13721,13 +13769,332 @@ function rmSetTypeChosen(on) {
     rmTypeChosen = on;
     const scr = document.getElementById("screen-room");
     if (scr) scr.classList.toggle("rm-no-type", !on);
-    if (!on) ["room","floor","wall","shower"].forEach(t => {
+    if (!on) document.getElementById("screen-room")?.classList.remove("rm-repair");
+    if (!on) ["room","floor","wall","shower","repair"].forEach(t => {
         document.getElementById("rm-form-" + t)?.classList.add("hidden");
         document.getElementById("stype-btn-" + t)?.classList.remove("stype-active");
     });
 }
 
+/* ================================================================
+   REPAIRS & SMALL JOBS (Dec 2026)
+   A fifth room type for jobs that aren't priced by the square metre: replacing a few tiles,
+   regrouting, resealing. The tiler ticks the work, picks how to price it (by the hour, half
+   day, day, a fixed price, per item or per m²) and adds any charges or materials. It is saved
+   as an ordinary room (savedType "repair", no surfaces) with its figures in room.repair.calc,
+   which roomPriceParts() returns, so the estimate, PDF, invoice, CIS and Money screens all
+   use it without any other change. Rooms of the other types are priced exactly as before.
+================================================================ */
+const REPAIR_WORK = [
+    ["Tile repairs", [
+        ["replace_broken", "Replace broken or cracked tiles", "tile"],
+        ["replace_loose", "Replace loose tiles", "tile"],
+        ["repair_floor", "Repair damaged floor tiles", "tile"],
+        ["repair_wall", "Repair damaged wall tiles", "tile"],
+        ["replace_missing", "Replace missing tiles", "tile"],
+        ["repair_trim", "Repair damaged trims", "length"],
+    ]],
+    ["Grout and silicone", [
+        ["regrout", "Remove and replace grout", "m²"],
+        ["grout_repair", "Repair damaged grout", "area"],
+        ["resilicone", "Remove and replace silicone", "m"],
+        ["reseal", "Reseal showers and baths", "each"],
+    ]],
+    ["Preparation and other work", [
+        ["substrate", "Repair damaged substrate", "area"],
+        ["boards", "Repair plasterboard or tile backer boards", "board"],
+        ["floor_prep", "Localised floor preparation", "area"],
+        ["drill_cut", "Drill or cut existing tiles", "hole or cut"],
+        ["dispose", "Remove and dispose of damaged tiles", "tile"],
+    ]],
+];
+const REPAIR_METHODS = [
+    ["hourly", "⏱", "Hourly rate", "Hours × your rate"],
+    ["halfday", "◐", "Half day", "One half-day charge"],
+    ["day", "📅", "Full day", "Days × your day rate"],
+    ["fixed", "✓", "Fixed price", "One agreed price"],
+    ["item", "#", "Per item", "Quantity × price each"],
+    ["m2", "m²", "Per m²", "Area × rate"],
+];
+const REPAIR_TILE_WORK = new Set(["replace_broken", "replace_loose", "repair_floor", "repair_wall", "replace_missing"]);
+
+const Repairs = (() => {
+    let st = null;            // the repair being edited (saved as room.repair)
+    const n = v => { const x = parseFloat(v); return Number.isFinite(x) ? x : 0; };
+    const money = v => `${currencySymbol()}${(Math.round(v * 100) / 100).toFixed(2)}`;
+    const plural = (q, unit) => unit === "m²" || unit === "m" ? `${q}${unit}` : `${q} ${unit}${q === 1 || unit === "each" ? "" : "s"}`;
+
+    function fresh() {
+        const s = settings || {};
+        return {
+            items: {},                                   // key → { qty, price }
+            other: [],                                   // { desc, qty, price }
+            method: "hourly",
+            hours: "", hourlyRate: numOr(s.hourlyRate, 25),
+            halfDayRate: numOr(s.halfDayRate, 100),
+            days: "", dayRate: numOr(s.dayRate, 200),
+            fixed: "",
+            area: "", m2Rate: numOr(s.labourM2, 32),
+            supply: "customer", tiles: "", tilesTouched: false, tilePrice: "",
+            adhesive: "", grout: "", silicone: "",       // bags / bags / tubes, at your Settings prices
+            mats: [],                                    // { desc, cost }
+            callout: { on: numOr(s.calloutCharge, 0) > 0, amount: numOr(s.calloutCharge, 0) },
+            extraLabour: "", disposal: "", travel: "",
+            discount: { type: "amount", value: "" },
+            minimum: { on: numOr(s.minimumCharge, 0) > 0, amount: numOr(s.minimumCharge, 0) },
+        };
+    }
+
+    // The price of a repair, ex VAT. Labour and materials are kept apart (materials carry the
+    // tiler's markup, as everywhere else in TileIQ) so the estimate's Materials and Labour lines,
+    // CIS and the Money screens treat it like any other room. Pure: same answer for the same input.
+    function price(r, markupPct) {
+        const mult = 1 + (numOr(markupPct, 0) / 100);
+        const lines = [];             // { label, amount, kind: "labour"|"materials"|"discount" }
+        const add = (label, amount, kind = "labour") => { if (amount) lines.push({ label, amount: Math.round(amount * 100) / 100, kind }); };
+        const S = settings || {};
+        const ticked = REPAIR_WORK.flatMap(([, items]) => items).filter(([k]) => r.items && r.items[k]);
+        // How the work itself is priced
+        if (r.method === "hourly") add(`Labour: ${n(r.hours)} hour${n(r.hours) === 1 ? "" : "s"} × ${money(n(r.hourlyRate))}`, n(r.hours) * n(r.hourlyRate));
+        else if (r.method === "halfday") add("Labour: half day", n(r.halfDayRate));
+        else if (r.method === "day") add(`Labour: ${n(r.days)} day${n(r.days) === 1 ? "" : "s"} × ${money(n(r.dayRate))}`, n(r.days) * n(r.dayRate));
+        else if (r.method === "fixed") add("Agreed price for the work", n(r.fixed));
+        else if (r.method === "m2") add(`Labour: ${n(r.area)}m² × ${money(n(r.m2Rate))}`, n(r.area) * n(r.m2Rate));
+        else if (r.method === "item") ticked.forEach(([k, label]) => {
+            const it = r.items[k]; add(`${label} × ${n(it.qty) || 1}`, (n(it.qty) || 1) * n(it.price));
+        });
+        // Other work the tiler typed in: always its own price, on top
+        (r.other || []).filter(o => (o.desc || "").trim() || n(o.price)).forEach(o =>
+            add(`${(o.desc || "Other work").trim()}${n(o.qty) > 1 ? ` × ${n(o.qty)}` : ""}`, (n(o.qty) || 1) * n(o.price)));
+        // Charges added on top
+        if (r.callout && r.callout.on) add("Call-out charge", n(r.callout.amount));
+        add("Additional labour", n(r.extraLabour));
+        add("Waste disposal", n(r.disposal));
+        add("Travel", n(r.travel));
+        // Materials, at cost plus markup
+        if (r.supply === "contractor") add(`Replacement tiles × ${n(r.tiles)}`, n(r.tiles) * n(r.tilePrice) * mult, "materials");
+        add(`Adhesive × ${n(r.adhesive)} bag${n(r.adhesive) === 1 ? "" : "s"}`, n(r.adhesive) * numOr(S.adhesivePrice, 22) * mult, "materials");
+        add(`Grout × ${n(r.grout)} bag${n(r.grout) === 1 ? "" : "s"}`, n(r.grout) * numOr(S.groutPrice25, 4.5) * mult, "materials");
+        add(`Silicone × ${n(r.silicone)} tube${n(r.silicone) === 1 ? "" : "s"}`, n(r.silicone) * numOr(S.siliconePrice, 6) * mult, "materials");
+        (r.mats || []).filter(m => (m.desc || "").trim() || n(m.cost)).forEach(m => add((m.desc || "Materials").trim(), n(m.cost) * mult, "materials"));
+
+        let labour = lines.filter(l => l.kind === "labour").reduce((a, l) => a + l.amount, 0);
+        let materials = lines.filter(l => l.kind === "materials").reduce((a, l) => a + l.amount, 0);
+        // Discount: off the labour first, then the materials; never below nothing
+        const before = labour + materials;
+        const d = r.discount || {};
+        let disc = d.type === "percent" ? before * Math.min(100, Math.max(0, n(d.value))) / 100 : Math.max(0, n(d.value));
+        disc = Math.min(disc, before);
+        if (disc > 0) {
+            lines.push({ label: d.type === "percent" ? `Discount ${n(d.value)}%` : "Discount", amount: -Math.round(disc * 100) / 100, kind: "discount" });
+            const fromLab = Math.min(disc, labour); labour -= fromLab; materials -= (disc - fromLab);
+        }
+        // Minimum job charge: tops the price up to it (shown as its own line)
+        let topUp = 0;
+        if (r.minimum && r.minimum.on && n(r.minimum.amount) > labour + materials) {
+            topUp = n(r.minimum.amount) - (labour + materials);
+            lines.push({ label: `Minimum job charge (${money(n(r.minimum.amount))})`, amount: Math.round(topUp * 100) / 100, kind: "labour" });
+            labour += topUp;
+        }
+        const r2 = v => Math.round(v * 100) / 100;
+        materials = r2(materials); labour = r2(labour);
+        return { lines, labour, materials, total: r2(labour + materials), discount: r2(disc), minimumTopUp: r2(topUp) };
+    }
+
+    // What the customer is having done, in words (estimate, PDF, AI description)
+    function workList(r) {
+        const out = [];
+        REPAIR_WORK.forEach(([, items]) => items.forEach(([k, label, unit]) => {
+            const it = r.items && r.items[k]; if (!it) return;
+            const q = n(it.qty);
+            out.push(q > 0 && !(q === 1 && unit === "each") ? `${label} (${plural(q, unit)})` : label);
+        }));
+        (r.other || []).forEach(o => { if ((o.desc || "").trim()) out.push(o.desc.trim() + (n(o.qty) > 1 ? ` (${n(o.qty)})` : "")); });
+        return out;
+    }
+    function supplyWords(r) {
+        const t = n(r.tiles);
+        if (!t) return "";
+        return r.supply === "contractor" ? `${t} replacement tile${t === 1 ? "" : "s"} supplied by the tiler` : `${t} replacement tile${t === 1 ? "" : "s"} supplied by the customer`;
+    }
+    function materialWords(r) {
+        const out = [];
+        if (n(r.adhesive)) out.push("tile adhesive");
+        if (n(r.grout)) out.push("grout");
+        if (n(r.silicone)) out.push("silicone");
+        (r.mats || []).forEach(m => { if ((m.desc || "").trim()) out.push(m.desc.trim()); });
+        return out;
+    }
+
+    // ── The form ──
+    function esc2(v) { return esc(String(v ?? "")).replace(/"/g, "&quot;"); }
+    function num(id, val, attrs = "") { return `<input id="${id}" type="number" inputmode="decimal" min="0" value="${esc2(val)}" ${attrs}>`; }
+    function render() {
+        const box = document.getElementById("rm-form-repair");
+        if (!box || !st) return;
+        const sym = currencySymbol();
+        const perItem = st.method === "item";
+        const workRows = REPAIR_WORK.map(([g, items]) => `<div class="rmc-group"><div class="rmc-group-title">${g}</div>${items.map(([k, label, unit]) => {
+            const it = st.items[k];
+            return `<div class="rmc-item${it ? " rmc-on rmc-open" : ""}" data-rp="${k}">
+                <div class="rmc-row" onclick="Repairs.toggle('${k}')"><span class="rmc-tick" role="checkbox" aria-checked="${!!it}"></span>
+                    <span class="rmc-text"><span class="rmc-label">${label}</span><span class="rmc-sum">${it ? [n(it.qty) ? plural(n(it.qty), unit) : "", perItem && n(it.price) ? `${sym}${n(it.price).toFixed(2)} each` : ""].filter(Boolean).join(" · ") : ""}</span></span></div>
+                ${it ? `<div class="rp-item-fields"><label>How many (${unit}s)${num(`rp-q-${k}`, it.qty, `step="1" oninput="Repairs.set('items.${k}.qty', this.value)"`)}</label>
+                    ${perItem ? `<label>Price each (${sym})${num(`rp-p-${k}`, it.price, `step="0.5" oninput="Repairs.set('items.${k}.price', this.value)"`)}</label>` : ""}</div>` : ""}
+            </div>`; }).join("")}</div>`).join("");
+        const other = st.other.map((o, i) => `<div class="rp-other-row">
+            <label class="rp-grow">Description<input id="rp-o-d-${i}" type="text" value="${esc2(o.desc)}" placeholder="e.g. Replace bath panel trim" oninput="Repairs.set('other.${i}.desc', this.value)"></label>
+            <label>Qty${num(`rp-o-q-${i}`, o.qty, `step="1" oninput="Repairs.set('other.${i}.qty', this.value)"`)}</label>
+            <label>Price (${sym})${num(`rp-o-p-${i}`, o.price, `step="0.5" oninput="Repairs.set('other.${i}.price', this.value)"`)}</label>
+            <button type="button" class="rp-x" aria-label="Remove this line" onclick="Repairs.removeOther(${i})">✕</button></div>`).join("");
+        const methodCards = REPAIR_METHODS.map(([k, icon, label, sub]) => `<button type="button" class="rp-method${st.method === k ? " on" : ""}" data-method="${k}" aria-pressed="${st.method === k}" onclick="Repairs.method('${k}')">
+            <span class="rp-m-icon">${icon}</span><span class="rp-m-label">${label}</span><span class="rp-m-sub">${sub}</span></button>`).join("");
+        const methodFields = {
+            hourly: `<div class="field-row"><div class="field-group"><label>Estimated hours</label>${num("rp-hours", st.hours, `step="0.25" placeholder="e.g. 3" oninput="Repairs.set('hours', this.value)"`)}</div>
+                     <div class="field-group"><label>Hourly rate (${sym})</label>${num("rp-hourly-rate", st.hourlyRate, `step="0.5" oninput="Repairs.set('hourlyRate', this.value)"`)}</div></div>`,
+            halfday: `<div class="field-group"><label>Half-day charge (${sym})</label>${num("rp-halfday-rate", st.halfDayRate, `step="5" oninput="Repairs.set('halfDayRate', this.value)"`)}</div>`,
+            day: `<div class="field-row"><div class="field-group"><label>Days</label>${num("rp-days", st.days, `step="0.5" placeholder="e.g. 1" oninput="Repairs.set('days', this.value)"`)}</div>
+                  <div class="field-group"><label>Day rate (${sym})</label>${num("rp-day-rate", st.dayRate, `step="10" oninput="Repairs.set('dayRate', this.value)"`)}</div></div>`,
+            fixed: `<div class="field-group"><label>Agreed price for the work (${sym})</label>${num("rp-fixed", st.fixed, `step="1" placeholder="e.g. 85" oninput="Repairs.set('fixed', this.value)"`)}</div>`,
+            item: `<div class="rp-note">Put a price on each piece of work you've ticked above: how many × price each.</div>`,
+            m2: `<div class="field-row"><div class="field-group"><label>Area (m²)</label>${num("rp-area", st.area, `step="0.1" placeholder="e.g. 2.5" oninput="Repairs.set('area', this.value)"`)}</div>
+                 <div class="field-group"><label>Rate (${sym}/m²)</label>${num("rp-m2-rate", st.m2Rate, `step="0.5" oninput="Repairs.set('m2Rate', this.value)"`)}</div></div>`,
+        }[st.method];
+        const mats = st.mats.map((m, i) => `<div class="rp-other-row">
+            <label class="rp-grow">Material<input id="rp-m-d-${i}" type="text" value="${esc2(m.desc)}" placeholder="e.g. Grout reviver" oninput="Repairs.set('mats.${i}.desc', this.value)"></label>
+            <label>Cost (${sym})${num(`rp-m-c-${i}`, m.cost, `step="0.5" oninput="Repairs.set('mats.${i}.cost', this.value)"`)}</label>
+            <button type="button" class="rp-x" aria-label="Remove this material" onclick="Repairs.removeMat(${i})">✕</button></div>`).join("");
+        const markup = markupPctFor(getJob());
+        box.innerHTML = `
+            <div class="rm-included-head">What’s involved in this job?<span>Tick the work needed. Add how many where it helps, such as 4 tiles.</span></div>
+            <div class="rm-checklist rp-list">${workRows}</div>
+            <div class="rp-other">${other}</div>
+            <button type="button" id="rp-add-other" class="rp-add" onclick="Repairs.addOther()">＋ Add other work</button>
+
+            <div class="form-card rp-card"><div class="form-section-label">How do you want to price it?</div>
+                <div class="rp-methods">${methodCards}</div>
+                <div class="rp-method-fields">${methodFields}</div></div>
+
+            <div class="form-card rp-card"><div class="form-section-label">Replacement tiles</div>
+                <div class="nj-supply-pick rp-supply" role="radiogroup" aria-label="Who supplies the replacement tiles?">
+                    <button type="button" role="radio" data-supply="customer" class="${st.supply === "customer" ? "on" : ""}" aria-checked="${st.supply === "customer"}" onclick="Repairs.set('supply','customer',true)">The customer</button>
+                    <button type="button" role="radio" data-supply="contractor" class="${st.supply === "contractor" ? "on" : ""}" aria-checked="${st.supply === "contractor"}" onclick="Repairs.set('supply','contractor',true)">I do</button></div>
+                <div class="field-row" style="margin-top:10px;"><div class="field-group"><label>Replacement tiles needed</label>${num("rp-tiles", st.tiles, `step="1" placeholder="0" oninput="Repairs.state().tilesTouched = true; Repairs.set('tiles', this.value)"`)}</div>
+                ${st.supply === "contractor" ? `<div class="field-group"><label>Cost per tile (${sym})</label>${num("rp-tile-price", st.tilePrice, `step="0.1" oninput="Repairs.set('tilePrice', this.value)"`)}</div>` : ""}</div></div>
+
+            <div class="form-card rp-card"><div class="form-section-label">Materials</div>
+                <div class="rp-note">Only what this job needs: leave the rest at 0. Priced from your Settings${markup ? `, with your ${markup}% markup` : ""}.</div>
+                <div class="field-row"><div class="field-group"><label>Adhesive (20kg bags)</label>${num("rp-adhesive", st.adhesive, `step="1" placeholder="0" oninput="Repairs.set('adhesive', this.value)"`)}</div>
+                    <div class="field-group"><label>Grout (bags)</label>${num("rp-grout", st.grout, `step="1" placeholder="0" oninput="Repairs.set('grout', this.value)"`)}</div></div>
+                <div class="field-row"><div class="field-group"><label>Silicone (tubes)</label>${num("rp-silicone", st.silicone, `step="1" placeholder="0" oninput="Repairs.set('silicone', this.value)"`)}</div><div></div></div>
+                ${mats}
+                <button type="button" id="rp-add-mat" class="rp-add" onclick="Repairs.addMat()">＋ Add other materials</button></div>
+
+            <div class="form-card rp-card"><div class="form-section-label">Other charges</div>
+                <div class="rp-note">Each is added on top of the price above${st.method === "fixed" ? ". Leave them off if your fixed price already covers them" : ""}.</div>
+                <label class="rp-check"><input type="checkbox" id="rp-callout-on" ${st.callout.on ? "checked" : ""} onchange="Repairs.set('callout.on', this.checked, true)"> Call-out charge</label>
+                ${st.callout.on ? `<div class="field-group rp-indent"><label>Call-out (${sym})</label>${num("rp-callout", st.callout.amount, `step="5" oninput="Repairs.set('callout.amount', this.value)"`)}</div>` : ""}
+                <div class="field-row"><div class="field-group"><label>Additional labour (${sym})</label>${num("rp-extra-labour", st.extraLabour, `step="5" placeholder="0" oninput="Repairs.set('extraLabour', this.value)"`)}</div>
+                    <div class="field-group"><label>Waste disposal (${sym})</label>${num("rp-disposal", st.disposal, `step="5" placeholder="0" oninput="Repairs.set('disposal', this.value)"`)}</div></div>
+                <div class="field-row"><div class="field-group"><label>Travel (${sym})</label>${num("rp-travel", st.travel, `step="5" placeholder="0" oninput="Repairs.set('travel', this.value)"`)}</div>
+                    <div class="field-group"><label>Discount</label><div class="rp-discount">${num("rp-discount", st.discount.value, `step="1" placeholder="0" oninput="Repairs.set('discount.value', this.value)"`)}
+                        <select id="rp-discount-type" aria-label="Discount in pounds or percent" onchange="Repairs.set('discount.type', this.value)"><option value="amount" ${st.discount.type === "amount" ? "selected" : ""}>${sym}</option><option value="percent" ${st.discount.type === "percent" ? "selected" : ""}>%</option></select></div></div></div>
+                <label class="rp-check"><input type="checkbox" id="rp-min-on" ${st.minimum.on ? "checked" : ""} onchange="Repairs.set('minimum.on', this.checked, true)"> Minimum job charge</label>
+                ${st.minimum.on ? `<div class="field-group rp-indent"><label>Minimum (${sym}, before ${taxLabel()})</label>${num("rp-min", st.minimum.amount, `step="5" oninput="Repairs.set('minimum.amount', this.value)"`)}
+                    <div class="rp-note">If the job comes to less, the price is topped up to this.</div></div>` : ""}
+            </div>`;
+        calc();
+    }
+    // Keep the boxes the tiler is typing in: only redraw when the shape of the form changes
+    function set(path, value, redraw) {
+        const keys = path.split(".");
+        let o = st;
+        for (let i = 0; i < keys.length - 1; i++) o = o[keys[i]];
+        o[keys[keys.length - 1]] = value;
+        if (path === "supply" && value === "customer") st.tilePrice = st.tilePrice;   // kept for if they switch back
+        if (redraw) render(); else { refreshSums(); calc(); }
+    }
+    function refreshSums() {
+        const sym = currencySymbol();
+        REPAIR_WORK.forEach(([, items]) => items.forEach(([k, , unit]) => {
+            const el = document.querySelector(`#rm-form-repair [data-rp="${k}"] .rmc-sum`); const it = st.items[k];
+            if (el && it) el.textContent = [n(it.qty) ? plural(n(it.qty), unit) : "", st.method === "item" && n(it.price) ? `${sym}${n(it.price).toFixed(2)} each` : ""].filter(Boolean).join(" · ");
+        }));
+        // Replacement tiles follow the tiles ticked, until the tiler types their own number
+        if (!st.tilesTouched) {
+            const t = [...REPAIR_TILE_WORK].reduce((a, k) => a + (st.items[k] ? (n(st.items[k].qty) || 0) : 0), 0);
+            st.tiles = t ? String(t) : "";
+            const el = document.getElementById("rp-tiles"); if (el && document.activeElement !== el) el.value = st.tiles;
+        }
+    }
+    function toggle(k) {
+        if (st.items[k]) delete st.items[k]; else st.items[k] = { qty: "", price: "" };
+        refreshSums();
+        render();
+        setTimeout(() => document.getElementById(`rp-q-${k}`)?.focus({ preventScroll: true }), 0);
+    }
+    function calc() {
+        const p = price(st, markupPctFor(getJob()));
+        const tot = document.getElementById("rm-total");
+        if (tot) tot.textContent = p.total.toFixed(2);
+        const area = document.getElementById("rm-area"); if (area) area.textContent = "";
+        const br = document.getElementById("rm-breakdown");
+        if (br) br.innerHTML = p.lines.length ? p.lines.map(l => `<div class="rp-line"><span>${esc(l.label)}</span><span>${l.amount < 0 ? "−" : ""}${money(Math.abs(l.amount))}</span></div>`).join("")
+            + `<div class="rp-line rp-line-sum"><span>Labour ${money(p.labour)} · Materials ${money(p.materials)}</span><span>before ${taxLabel()}</span></div>` : `<div class="rp-line"><span>Pick how to price it to see the total.</span></div>`;
+        return p;
+    }
+    function start(room) {
+        st = room && room.repair ? JSON.parse(JSON.stringify(room.repair)) : fresh();
+        delete st.calc;
+        const base = fresh();
+        Object.keys(base).forEach(k => { if (st[k] === undefined) st[k] = base[k]; });   // older saved repairs get new fields
+    }
+    // Ready to save? Returns a message for the first thing missing, or "" if it's fine
+    function problem() {
+        const p = price(st, markupPctFor(getJob()));
+        const anyWork = Object.keys(st.items).length || st.other.some(o => (o.desc || "").trim());
+        if (!anyWork) return "Tick the work needed, or add other work.";
+        if (st.method === "hourly" && !(n(st.hours) > 0)) return "Enter the estimated hours.";
+        if (st.method === "day" && !(n(st.days) > 0)) return "Enter how many days.";
+        if (st.method === "fixed" && !(n(st.fixed) > 0)) return "Enter the agreed price for the work.";
+        if (st.method === "m2" && !(n(st.area) > 0)) return "Enter the area in m².";
+        if (st.method === "item") {
+            const unpriced = REPAIR_WORK.flatMap(([, i]) => i).find(([k]) => st.items[k] && !(n(st.items[k].price) > 0));
+            if (unpriced) return `Add a price each for "${unpriced[1]}".`;
+        }
+        if (!(p.total > 0)) return "The price comes to nothing yet. Check the price above.";
+        return "";
+    }
+    function room(name) {
+        const msg = problem();
+        if (msg) { alert(msg); return null; }
+        const p = price(st, markupPctFor(getJob()));
+        const r = JSON.parse(JSON.stringify(st));
+        delete r._forRoom;
+        r.calc = { labour: p.labour, materials: p.materials, total: p.total, lines: p.lines, markupPct: markupPctFor(getJob()) };
+        return {
+            name, savedType: "repair", type: "repair", labourType: "repair",
+            repair: r, surfaces: [], area: st.method === "m2" ? n(st.area) : 0,
+            tileSupply: st.supply === "contractor" ? "contractor" : "customer",
+            sealantEnabled: false, extraWorkCost: 0, extraWorkItems: [], niches: [], wallDeducts: [], floorDeducts: [],
+            total: p.total.toFixed(2),
+        };
+    }
+    function addOther() { st.other.push({ desc: "", qty: "1", price: "" }); render(); setTimeout(() => document.getElementById(`rp-o-d-${st.other.length - 1}`)?.focus(), 0); }
+    function removeOther(i) { st.other.splice(i, 1); render(); }
+    function addMat() { st.mats.push({ desc: "", cost: "" }); render(); setTimeout(() => document.getElementById(`rp-m-d-${st.mats.length - 1}`)?.focus(), 0); }
+    function removeMat(i) { st.mats.splice(i, 1); render(); }
+    function method(k) { st.method = k; render(); }
+    return { start, render, set, toggle, method, calc, price, room, problem, workList, supplyWords, materialWords, addOther, removeOther, addMat, removeMat, state: () => st };
+})();
+// A repair room's price, as saved (the tiler's own figures; later Settings changes don't move it)
+function repairPriceParts(room) {
+    const c = (room.repair && room.repair.calc) || { labour: 0, materials: 0, total: parseFloat(room.total) || 0 };
+    return { total: c.total, materials: c.materials, labour: c.total - c.materials, prep: 0, prepMat: 0, prepLab: 0 };
+}
+
 function rmCalc() {
+    if (currentSurfType === "repair") { Repairs.calc(); return; }
     try { renderWastageLines(); } catch (_) {}
     try { renderLabourM2Info(); } catch (_) {}
     applyRegionUnits();
@@ -13886,9 +14253,14 @@ function rmCalc() {
 
 /* ─── SAVE ROOM ─── */
 function saveRoom() {
-    if (!rmTypeChosen) { alert("Pick what you're tiling first: Full Room, Floor, Walls or Shower."); return; }
+    if (!rmTypeChosen) { alert("Pick what you're tiling first: Full Room, Floor, Walls, Shower or Repairs & small jobs."); return; }
     // Room name is optional: "Floor", "Walls", "Shower" or "Room" (numbered) if it's left empty
     const name = document.getElementById("rm-name").value.trim() || defaultRoomName(getJob());
+    if (currentSurfType === "repair") {            // Repairs & small jobs: priced by Repairs, saved the same way
+        const repairRoom = Repairs.room(name);
+        if (repairRoom) commitSavedRoom(repairRoom);
+        return;
+    }
 
     const surfaces = buildSurfaces();
     if (!surfaces) { alert("Please fill in the measurements."); return; }
@@ -13994,7 +14366,10 @@ function saveRoom() {
         adhBags:     Math.ceil(surfaces.reduce((a, s) => a + (s.adhKg || 0), 0) / 20),
         groutKg:     parseFloat(surfaces.reduce((a, s) => a + (s.groutKg || 0), 0).toFixed(1))
     };
-
+    commitSavedRoom(room);
+}
+// Put a saved room into the job and go on (every room type, Repairs & small jobs included)
+function commitSavedRoom(room) {
     const j = getJob();
     keepSentEstimate(j);          // sent already: keep what the customer was sent before it changes
     const wasNewRoom = currentRoomIdx === null;
@@ -15145,6 +15520,10 @@ function goSettings() {
     document.getElementById("set-labour-markup").value  = s.labourMarkup ? "true" : "false";
     document.getElementById("set-labour-m2").value      = s.labourM2;
     document.getElementById("set-day-rate").value       = s.dayRate;
+    document.getElementById("set-hourly-rate").value    = numOr(s.hourlyRate, 25);
+    document.getElementById("set-halfday-rate").value   = numOr(s.halfDayRate, 100);
+    document.getElementById("set-callout-charge").value = numOr(s.calloutCharge, 0);
+    document.getElementById("set-min-charge").value     = numOr(s.minimumCharge, 0);
     // Tile type rate multipliers
     const tr = s.tileRates || {};
     document.getElementById("set-rate-ceramic").value       = tr.ceramic       || 1.0;
@@ -15737,6 +16116,10 @@ function saveSettings() {
         labourM2Wall:  numOr(document.getElementById("set-labour-m2").value, 35),
         labourM2Floor: numOr(document.getElementById("set-labour-m2").value, 28),
         dayRate:       parseFloat(document.getElementById("set-day-rate").value)       || 200,
+        hourlyRate:    numOr(document.getElementById("set-hourly-rate")?.value, numOr(settings.hourlyRate, 25)),
+        halfDayRate:   numOr(document.getElementById("set-halfday-rate")?.value, numOr(settings.halfDayRate, 100)),
+        calloutCharge: Math.max(0, numOr(document.getElementById("set-callout-charge")?.value, numOr(settings.calloutCharge, 0))),
+        minimumCharge: Math.max(0, numOr(document.getElementById("set-min-charge")?.value, numOr(settings.minimumCharge, 0))),
         tileRates: {
             ceramic:       parseFloat(document.getElementById("set-rate-ceramic").value)       || 1.0,
             porcelain:     parseFloat(document.getElementById("set-rate-porcelain").value)     || 1.2,
@@ -15949,6 +16332,14 @@ function renderMaterials() {
     let hasUFH = false;
 
     const roomBlocks = rooms.map(room => {
+        if (room.savedType === "repair" && room.repair) {   // Repairs & small jobs: the materials it lists
+            const mats = ((room.repair.calc && room.repair.calc.lines) || []).filter(l => l.kind === "materials");
+            const tiles = Repairs.supplyWords(room.repair);
+            if (!mats.length && !tiles) return "";
+            return `<div class="form-card mat-room"><div class="mat-room-name" style="font-weight:700;margin-bottom:6px;">🔧 ${esc(room.name || "Repair")}</div>
+                ${tiles ? `<div class="qms-row"><span>${esc(tiles.charAt(0).toUpperCase() + tiles.slice(1))}</span><span></span></div>` : ""}
+                ${mats.map(l => `<div class="qms-row"><span>${esc(l.label)}</span><span>${currencySymbol()}${l.amount.toFixed(2)}</span></div>`).join("")}</div>`;
+        }
         const surfaces = room.surfaces || [];
         if (!surfaces.length) return "";
 
@@ -16139,6 +16530,11 @@ function renderQuote() {
 
     // Per-room breakdown + per-room material schedule
     const roomBreakdownRows = (j.rooms || []).map(room => {
+        if (room.savedType === "repair") {          // Repairs & small jobs: its saved figures
+            const rp = roomPriceParts(room);
+            quoteMaterials += rp.materials; quoteLabour += rp.labour;
+            return "";
+        }
         const surfaces = room.surfaces || [];
         if (!surfaces.length) return "";
 
@@ -16354,6 +16750,7 @@ function renderQuote() {
 
         ${j.description ? `<div class="quote-description">${esc(j.description)}</div>` : `<div class="quote-description" style="color:#64748b;font-style:italic;">No description yet. Add one above Send estimate.</div>`}
 
+        ${repairWorkHtml(j)}
         ${hideBreakdown ? "" : `
         <table class="quote-table">
             <tbody>
@@ -16720,6 +17117,7 @@ async function callAnthropicAI(prompt) {
 // The facts the AI description may use: the job, each room's measured areas and tiles, and only the
 // work the tiler has chosen (prep, heating, tray, tanking, sealant, trim, niches, extra work lines).
 // Nothing else is passed, and the prompt says to mention nothing that isn't listed.
+function n2(v) { const x = parseFloat(v); return Number.isFinite(x) ? x : 0; }
 function aiJobFacts(j) {
     const lines = [];
     const job = [];
@@ -16730,6 +17128,14 @@ function aiJobFacts(j) {
     lines.push(...job);
     const supply = { customer: "the customer is supplying the tiles", contractor: "the tiler is supplying the tiles" };
     (j.rooms || []).forEach((r, n) => {
+        if (r.savedType === "repair" && r.repair) {       // Repairs & small jobs: the work ticked, nothing else
+            lines.push(`Repair job ${n + 1}: ${r.name || "Repair"}`);
+            Repairs.workList(r.repair).forEach(w => lines.push(`  - ${w}`));
+            const also = [Repairs.supplyWords(r.repair), ...Repairs.materialWords(r.repair).map(m => "materials: " + m)];
+            if (n2(r.repair.disposal)) also.push("removal of the waste");
+            if (also.filter(Boolean).length) lines.push(`  Also: ${also.filter(Boolean).join(", ")}`);
+            return;
+        }
         const tileType = (TILE_TYPE_LABELS[r.tileType] || r.tileType || "ceramic").toLowerCase();
         const parts = [];
         (r.surfaces || []).forEach(s => {
@@ -16791,6 +17197,7 @@ ${aiJobFacts(j)}
 ${styleGuides[style] || styleGuides.professional}
 Write 2–4 sentences. No bullet points. Do not mention prices or totals.
 Only describe work that appears above. Do not add, suggest or imply any other service, product or work (for example removal of old tiles, plastering, plumbing, electrics, sealing or levelling) unless it is listed above.
+Do not mention guarantees, warranties or materials that aren't listed above.
 Always refer to the tile type exactly as given (e.g. porcelain, natural stone, mosaic) — never just say "ceramic tiles" unless the tile type is ceramic.`;
 
     box.innerHTML = `<div class="ai-loading">✨ Writing the description…</div>`;
@@ -17107,7 +17514,7 @@ function buildPDFDoc() {
         doc.setFont("helvetica", "normal");
         doc.setFontSize(8);
         doc.setTextColor(...SLATE);
-        doc.text(`${fmtArea(totalArea)}`, 130, y + 4, { align:"right" });
+        doc.text(room.savedType === "repair" ? "Repair" : `${fmtArea(totalArea)}`, 130, y + 4, { align:"right" });
         if (!hideBreakdown) {
             doc.text(`${currencySymbol()}${parts.materials.toFixed(2)}`, 158, y + 4, { align:"right" });
             doc.text(`${currencySymbol()}${parts.labour.toFixed(2)}`, 178, y + 4, { align:"right" });
@@ -17122,6 +17529,19 @@ function buildPDFDoc() {
         // prep step, which is exactly what the tiler shouldn't be showing
         // the customer. Never printed here, regardless of hideCostBreakdown
         // (that setting only controls the materials/labour split, not this).
+        // Repairs & small jobs: the work being done, under the line (the price is on the line)
+        if (room.savedType === "repair" && room.repair) {
+            doc.setFont("helvetica", "normal");
+            doc.setFontSize(7.5);
+            doc.setTextColor(...SLATE);
+            [...Repairs.workList(room.repair), Repairs.supplyWords(room.repair)].filter(Boolean).forEach(w => {
+                doc.splitTextToSize(`  • ${w.charAt(0).toUpperCase() + w.slice(1)}`, W - 40).forEach(line => {
+                    if (y > 270) { doc.addPage(); y = 20; }
+                    doc.text(line, 16, y + 4); y += 5;
+                });
+            });
+            y += 1;
+        }
         if (extraCost > 0) {
             doc.setFont("helvetica", "normal");
             doc.setFontSize(7.5);
@@ -20730,7 +21150,7 @@ function _markQuoteSent(j, method) {
     }
     recordFreeSend(j);
     try { PushPrimer.noteSent(j); } catch (_) {}    // offered later, on Jobs or Home, never mid-estimate
-    TQA.track("quote_sent", { method: method || "other" });
+    TQA.track("quote_sent", { method: method || "other", estimate_type: (j.rooms || []).some(r => r.savedType === "repair") ? ((j.rooms || []).every(r => r.savedType === "repair") ? "repair" : "mixed") : "tiling" });
     TQA.quoteSent(j);
     if (!j.quoteStatus || j.quoteStatus === "pending") {
         j.quoteStatus = "pending";
