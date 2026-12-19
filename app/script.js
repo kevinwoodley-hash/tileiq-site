@@ -271,6 +271,8 @@ function _updateBottomNav(screenId) {
                            "screen-new-job","screen-edit-job","screen-materials"],
         "bnav-customers": ["screen-customers"],
         "bnav-calendar":  ["screen-calendar"],
+        "bnav-money":     ["screen-money"],
+        "bnav-portfolio": ["screen-portfolio", "screen-portfolio-project", "screen-portfolio-site"],
         "bnav-settings":  ["screen-settings"]
     };
     Object.entries(map).forEach(([btnId, screens]) => {
@@ -278,6 +280,7 @@ function _updateBottomNav(screenId) {
         if (!btn) return;
         const active = screens.includes(screenId);
         btn.style.color = active ? "#f59e0b" : "#94a3b8";   // the bar is dark in both themes
+        btn.classList.toggle("bnav-on", active);
     });
 }
 
@@ -6840,6 +6843,22 @@ function leaveForm(screenId) {
     if (backToEstimateAfterEdit(getJob())) return;
     goJob();
 }
+// Computers: the top bar's bell and inbox badges copy the ones in the Home header
+(function mirrorTopbarBadges() {
+    const pair = [["notif-badge", "tq-topbar-notif"], ["inbox-badge", "tq-topbar-inbox"]];
+    const copy = () => pair.forEach(([from, to]) => {
+        const f = document.getElementById(from), t = document.getElementById(to);
+        if (!f || !t) return;
+        const on = f.style.display !== "none" && (f.textContent || "").trim() && f.textContent.trim() !== "0";
+        t.textContent = on ? f.textContent.trim() : "";
+        t.style.display = on ? "" : "none";
+    });
+    const start = () => {
+        pair.forEach(([from]) => { const f = document.getElementById(from); if (f) new MutationObserver(copy).observe(f, { attributes: true, childList: true, characterData: true, subtree: true }); });
+        copy();
+    };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+})();
 // The total at the top of the Estimate screen is read from the estimate as drawn (renderQuote),
 // so it can never differ from what the customer sees. The Options line says what's set underneath.
 function updateQuoteSummary() {

@@ -1561,7 +1561,6 @@ body.has-bottom-nav #screen-settings .form-actions, body.has-bottom-nav #screen-
     html.tq-web body.has-bottom-nav #bottom-nav { top: 0 !important; bottom: 0 !important; left: 0 !important; right: auto !important; width: 220px;
         flex-direction: column !important; align-items: stretch !important; justify-content: flex-start; gap: 4px;
         padding: 22px 12px !important; border-top: none !important; border-right: 1px solid #1e293b; box-sizing: border-box; }
-    html.tq-web body.has-bottom-nav #bottom-nav::before { content: "TileIQ Pro"; font-family: 'Syne', sans-serif; font-weight: 800; font-size: 21px; color: #f59e0b; padding: 4px 12px 22px; }
     html.tq-web body.has-bottom-nav #bottom-nav > button { flex: 0 0 auto !important; flex-direction: row !important; justify-content: flex-start !important; align-items: center !important;
         gap: 12px !important; width: 100%; padding: 11px 12px !important; font-size: 15px !important; font-weight: 600; border-radius: 10px; text-align: left; }
     html.tq-web body.has-bottom-nav #bottom-nav > button:hover { background: rgba(255,255,255,.06); }
@@ -1612,12 +1611,45 @@ html.tq-web[data-theme="dark"], html.tq-web [data-theme="dark"] { --tq-chrome: #
     html.tq-web #bottom-nav > button[style*="245, 158, 11"],
     html.tq-web #bottom-nav > button[style*="#f59e0b"] { color: var(--tq-chrome-ink) !important; box-shadow: inset 0 3px 0 #f59e0b; }
 }
+
+/* Top bar (computers in a browser, 1024 px+): TileIQ and the icons in one dark bar across the top, a light
+   sidebar with line icons under it (Money and Portfolio added), and each screen's own header as a plain
+   title row on the page. Hidden below 1024 px and in the Android/iOS apps. */
+.tq-topbar, .bn-ico { display: none; }
 @media (min-width: 1024px) {
-    html.tq-web body.has-bottom-nav #bottom-nav { border-top: none !important; border-right: 1px solid var(--tq-chrome-line); }
-    html.tq-web body.has-bottom-nav #bottom-nav > button:hover { background: rgba(0,0,0,.05); color: var(--tq-chrome-ink) !important; }
-    html.tq-web body.has-bottom-nav #bottom-nav > button[style*="245, 158, 11"],
-    html.tq-web body.has-bottom-nav #bottom-nav > button[style*="#f59e0b"] { color: var(--tq-chrome-ink) !important; background: var(--surface); box-shadow: inset 3px 0 0 #f59e0b; }
-    html.tq-web body.has-bottom-nav #bottom-nav::before { color: #c8900e; }
-    /* The sidebar already says TileIQ Pro: the dark logo tile isn't needed in the header too */
+    html.tq-web { --tq-top: 56px; --tq-bar: #2b3440; }
+    html.tq-web body.has-bottom-nav #tq-topbar { display: flex; position: fixed; top: 0; left: 0; right: 0; height: var(--tq-top); z-index: 9001;
+        align-items: center; justify-content: space-between; padding: 0 16px 0 24px; background: var(--tq-bar); color: #fff; box-sizing: border-box; }
+    .tq-topbar-brand { background: none; border: none; color: #fff; font-family: 'Syne', sans-serif; font-weight: 800; font-size: 21px; padding: 6px 0; cursor: pointer; }
+    .tq-topbar-brand span { color: #f5b82e; }
+    .tq-topbar-actions { display: flex; gap: 4px; }
+    .tq-topbar-actions button { position: relative; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; background: none; border: none; border-radius: 10px; color: #cfd6de; cursor: pointer; }
+    .tq-topbar-actions button:hover { background: rgba(255,255,255,.1); color: #fff; }
+    .tq-topbar-actions .bn-ico { display: block; }
+    .tq-topbar-badge { display: none; position: absolute; top: 3px; right: 2px; min-width: 16px; height: 16px; line-height: 16px; padding: 0 4px; border-radius: 8px; background: #ef4444; color: #fff; font-size: 10px; font-weight: 800; text-align: center; box-sizing: border-box; }
+
+    html.tq-web body.has-bottom-nav #app { margin-top: var(--tq-top); height: calc(100% - var(--tq-top)); }
+    /* The light sidebar under the bar */
+    html.tq-web body.has-bottom-nav #bottom-nav { top: var(--tq-top) !important; background: var(--surface) !important; border-right: 1px solid var(--border); padding: 16px 10px !important; }
+    html.tq-web body.has-bottom-nav #bottom-nav > button { color: var(--tq-chrome-muted) !important; font-weight: 600; font-size: 15px !important; }
+    html.tq-web body.has-bottom-nav #bottom-nav > button.bnav-wide { display: flex !important; }
+    html.tq-web body.has-bottom-nav #bottom-nav > button > span { display: none; }
+    html.tq-web body.has-bottom-nav #bottom-nav > button > .bn-ico { display: block; flex: 0 0 auto; }
+    html.tq-web body.has-bottom-nav #bottom-nav > button:hover { background: var(--bg); color: var(--ink) !important; }
+    html.tq-web body.has-bottom-nav #bottom-nav > button.bnav-on { background: rgba(245,158,11,.14) !important; color: var(--ink) !important; box-shadow: none; }
+    html.tq-web body.has-bottom-nav #bottom-nav > button.bnav-on .bn-ico { color: #c8900e; }
+
+    /* Each screen's header: a plain title row on the page, with Back and its buttons */
+    html.tq-web body.has-bottom-nav .screen > .app-header,
+    html.tq-web body.has-bottom-nav .screen > .app-header::before { background: var(--bg); color: var(--ink); }
+    html.tq-web body.has-bottom-nav .screen > .app-header { border-bottom: none; }
+    html.tq-web body.has-bottom-nav .screen > .app-header::before { height: 8px; min-height: 8px; }
+    html.tq-web body.has-bottom-nav .app-header .header-title { text-align: left; font-size: 22px; font-family: inherit; font-weight: 700; color: var(--ink); }
+    html.tq-web body.has-bottom-nav .app-header .btn-back, html.tq-web body.has-bottom-nav .app-header .btn-icon { color: var(--muted); }
+    html.tq-web body.has-bottom-nav .app-header .btn-back:hover, html.tq-web body.has-bottom-nav .app-header .btn-icon:hover { color: var(--ink); }
+    html.tq-web body.has-bottom-nav .app-header .btn-secondary { color: var(--ink); border-color: var(--border); background: var(--surface); }
     html.tq-web body.has-bottom-nav .app-header .header-brand img { display: none; }
+    /* The bell, inbox, help and settings are in the top bar now */
+    html.tq-web body.has-bottom-nav .app-header .header-top > .btn-icon:not(#btn-admin) { display: none; }
+    html.tq-web body.has-bottom-nav #screen-calendar .app-header button[onclick="calToday()"] { background: var(--surface) !important; color: var(--ink) !important; border: 1px solid var(--border) !important; }
 }
