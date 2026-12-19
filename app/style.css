@@ -1690,3 +1690,10 @@ html.tq-web[data-theme="dark"], html.tq-web [data-theme="dark"] { --tq-chrome: #
 .quote-repair-title { font-weight: 700; margin-bottom: 4px; }
 .quote-repair ul { margin: 0; padding-left: 20px; }
 .quote-repair li { margin: 2px 0; }
+#rm-form-repair .rp-add-first { margin: 4px 0 6px; }
+#rm-form-repair .rp-or { display: flex; align-items: center; gap: 10px; margin: 6px 0 12px; color: var(--muted); font-size: 13px; font-weight: 600; }
+#rm-form-repair .rp-or::before, #rm-form-repair .rp-or::after { content: ""; flex: 1; border-top: 1px solid var(--border, rgba(127,127,127,.3)); }
+#rm-form-repair .rp-detail-row { flex-wrap: wrap; }
+#rm-form-repair .rp-detail-row .rp-detail-desc { flex: 1 1 100%; }
+#rm-form-repair .rp-detail-desc textarea { width: 100%; min-height: 64px; resize: vertical; font: inherit; font-size: 16px; font-weight: 400; color: var(--ink); background: var(--surface); border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 12px; box-sizing: border-box; }
+#rm-form-repair .rp-detail-desc textarea:focus { outline: none; border-color: var(--amber); }

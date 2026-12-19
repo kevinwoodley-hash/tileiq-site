@@ -13942,8 +13942,8 @@ const Repairs = (() => {
                 ${it ? `<div class="rp-item-fields"><label>How many (${unit}s)${num(`rp-q-${k}`, it.qty, `step="1" oninput="Repairs.set('items.${k}.qty', this.value)"`)}</label>
                     ${perItem ? `<label>Price each (${sym})${num(`rp-p-${k}`, it.price, `step="0.5" oninput="Repairs.set('items.${k}.price', this.value)"`)}</label>` : ""}</div>` : ""}
             </div>`; }).join("")}</div>`).join("");
-        const other = st.other.map((o, i) => `<div class="rp-other-row">
-            <label class="rp-grow">Description<input id="rp-o-d-${i}" type="text" value="${esc2(o.desc)}" placeholder="e.g. Replace bath panel trim" oninput="Repairs.set('other.${i}.desc', this.value)"></label>
+        const other = st.other.map((o, i) => `<div class="rp-other-row rp-detail-row">
+            <label class="rp-grow rp-detail-desc">Job details<textarea id="rp-o-d-${i}" rows="2" placeholder="e.g. Replace 3 cracked tiles by the back door" oninput="Repairs.set('other.${i}.desc', this.value)">${esc(String(o.desc ?? ""))}</textarea></label>
             <label>Qty${num(`rp-o-q-${i}`, o.qty, `step="1" oninput="Repairs.set('other.${i}.qty', this.value)"`)}</label>
             <label>Price (${sym})${num(`rp-o-p-${i}`, o.price, `step="0.5" oninput="Repairs.set('other.${i}.price', this.value)"`)}</label>
             <button type="button" class="rp-x" aria-label="Remove this line" onclick="Repairs.removeOther(${i})">✕</button></div>`).join("");
@@ -13966,10 +13966,11 @@ const Repairs = (() => {
             <button type="button" class="rp-x" aria-label="Remove this material" onclick="Repairs.removeMat(${i})">✕</button></div>`).join("");
         const markup = markupPctFor(getJob());
         box.innerHTML = `
-            <div class="rm-included-head">What’s involved in this job?<span>Tick the work needed. Add how many where it helps, such as 4 tiles.</span></div>
-            <div class="rm-checklist rp-list">${workRows}</div>
+            <div class="rm-included-head">What’s involved in this job?<span>Describe the job in your own words, or tick the work below. Add how many where it helps, such as 4 tiles.</span></div>
             <div class="rp-other">${other}</div>
-            <button type="button" id="rp-add-other" class="rp-add" onclick="Repairs.addOther()">＋ Add other work</button>
+            <button type="button" id="rp-add-other" class="rp-add rp-add-first" onclick="Repairs.addOther()">${st.other.length ? "＋ Add more job details" : "＋ Add job details"}</button>
+            <div class="rp-or">or choose from below</div>
+            <div class="rm-checklist rp-list">${workRows}</div>
 
             <div class="form-card rp-card"><div class="form-section-label">How do you want to price it?</div>
                 <div class="rp-methods">${methodCards}</div>
@@ -14053,7 +14054,7 @@ const Repairs = (() => {
     function problem() {
         const p = price(st, markupPctFor(getJob()));
         const anyWork = Object.keys(st.items).length || st.other.some(o => (o.desc || "").trim());
-        if (!anyWork) return "Tick the work needed, or add other work.";
+        if (!anyWork) return "Add job details, or tick the work needed.";
         if (st.method === "hourly" && !(n(st.hours) > 0)) return "Enter the estimated hours.";
         if (st.method === "day" && !(n(st.days) > 0)) return "Enter how many days.";
         if (st.method === "fixed" && !(n(st.fixed) > 0)) return "Enter the agreed price for the work.";
