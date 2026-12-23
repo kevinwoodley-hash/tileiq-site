@@ -191,6 +191,7 @@ def footer():
           <a href="/terms">Terms</a>
           <a href="tel:08002461951">☎ 0800 246 1951</a>
           <a href="mailto:info@tile-iq.com">info@tile-iq.com</a>
+          <span>Reviewed by <a href="https://softwarefortradespeople.com/reviews/tileiq/">Software for Tradespeople</a></span>
         </nav>
         <div class="footer-social">
 {social}
